@@ -1,0 +1,189 @@
+=== learn-13
+title: 包与模块：go mod init
+summary: 一个目录一个包、首字母大写才导出、go.mod 管理依赖，以及后端项目常见的目录结构。
+--- body
+**包（package）：一个目录就是一个包**
+
+- 同一个目录下的所有 `.go` 文件必须声明同一个包名，它们之间可以直接互相访问，不需要 import。
+- 包名一般和目录名相同，用简短的小写单词：`user`、`config`、`httpapi`，不要用 `utils`、`common` 这种什么都往里放的名字。
+- 导入路径是“模块路径 + 目录”，使用时用包名做前缀：`user.New()`。
+
+**导出规则：首字母大写**
+
+```go
+package user
+
+type User struct {   // 大写：其他包可以用 user.User
+	Name string       // 大写字段：其他包能访问，JSON 也能序列化
+	password string   // 小写：只有 user 包内部能访问
+}
+
+func New(name string) *User { ... } // 导出
+func hash(p string) string { ... }  // 包内私有
+```
+
+Go 没有 `public` / `private` / `export` 关键字，可见性只看首字母，粒度是**包**而不是类型。
+
+**模块（module）：一个项目一个 go.mod**
+
+```bash
+mkdir todo-api && cd todo-api
+go mod init github.com/you/todo-api   # 模块路径，通常就是仓库地址
+```
+
+生成的 `go.mod`：
+
+```text
+module github.com/you/todo-api
+
+go 1.24
+```
+
+- `module` 那一行是模块路径，项目内部的包都以它为前缀导入：`github.com/you/todo-api/internal/user`。
+- `go` 那一行声明代码使用的语言版本，它决定了语言语义（比如 1.22 的循环变量规则），之前讲过。
+
+**依赖管理**
+
+```bash
+go get github.com/google/uuid@latest  # 添加或升级依赖，写进 go.mod 和 go.sum
+go mod tidy                           # 根据代码里实际的 import 增删依赖（提交前跑一次）
+go list -m all                        # 查看所有依赖
+```
+
+- `go.mod` 记录直接依赖和版本，`go.sum` 记录校验和，两个文件都要提交到 git。
+- 没有 `node_modules`：依赖下载到全局缓存（`$GOPATH/pkg/mod`），同一个版本所有项目共享。
+- 不需要 `package.json` 的 scripts；`go build`、`go test ./...`、`go vet ./...` 就是全部。
+
+**internal 目录**
+
+放在 `internal/` 下面的包只能被它的父目录及子目录导入，别的模块导入会编译失败。用它放不想被外部依赖的实现细节。
+
+**一个小型后端项目常见的结构**
+
+```text
+todo-api/
+  go.mod
+  cmd/server/main.go        // 入口：读配置、组装依赖、启动 HTTP 服务
+  internal/todo/todo.go     // 领域模型和业务逻辑
+  internal/todo/store.go    // 存储（数据库）
+  internal/httpapi/handler.go // HTTP 处理函数
+```
+
+小项目一开始把所有文件放在根目录的 `package main` 里也完全可以，等代码多了再拆包。不要照搬复杂的分层模板。
+
+**init 函数**
+
+每个包可以有 `func init()`，在包被导入时自动执行一次。它会让程序的初始化顺序变得隐晦，业务代码尽量不用，显式地在 `main` 里初始化。
+--- compare
+模块和依赖：
+
+```ts
+// package.json
+// {
+//   "name": "todo-api",
+//   "dependencies": { "zod": "^3.23.0" }
+// }
+// npm install zod  → node_modules/ + package-lock.json
+import { z } from "zod";
+import { createUser } from "./user/service"; // 相对路径
+```
+
+```go
+// go.mod
+// module github.com/you/todo-api
+// go 1.24
+// require github.com/google/uuid v1.6.0
+// go get github.com/google/uuid → 全局缓存 + go.sum
+import (
+	"github.com/google/uuid"
+	"github.com/you/todo-api/internal/user" // 完整导入路径，没有相对路径
+)
+```
+
+导出：
+
+```ts
+export function createUser() {}   // 显式 export
+function hashPassword() {}        // 不 export 就是模块私有
+export class User { private password = ""; }
+```
+
+```go
+func CreateUser() {}       // 大写开头 = 导出
+func hashPassword() {}     // 小写开头 = 包私有
+
+type User struct {
+	password string // 字段同理
+}
+```
+
+TS 的私有粒度是文件（模块）和类；Go 是整个包（同一目录的所有文件共享私有成员）。
+--- pitfalls
+- 两个包互相 import（循环依赖）是编译错误，说明包的职责划分有问题，通常要把公共部分抽到第三个包里。
+- 同一个目录里不能有两个不同的包名（`_test` 后缀的外部测试包除外）。
+- 结构体字段小写开头时，`encoding/json` 看不到它，序列化结果里就没有这个字段，新手经常以为是 JSON 库的 bug。
+- 改了 import 之后忘记 `go mod tidy`，CI 上会报 `missing go.sum entry`。
+- 导入路径必须是完整路径，`import "./user"` 不能用。
+--- practice
+在自己电脑上搭一个两包的小模块：
+
+1. 新建目录 `greet-app`，执行 `go mod init example.com/greet-app`。
+2. 新建 `internal/greet/greet.go`，包名 `greet`，导出函数 `Hello(name string) string`，内部调用一个**小写**的辅助函数 `normalize(name string) string`（去掉首尾空白，空字符串换成 `Gopher`）。
+3. 在根目录写 `main.go`，导入 `example.com/greet-app/internal/greet`，打印 `greet.Hello("  Bo ")`。
+4. 在 `main.go` 里试着调用 `greet.normalize("x")`，看看编译器怎么说。
+5. 执行 `go get github.com/google/uuid@latest`，在 `main.go` 里打印 `uuid.NewString()`，然后看看 `go.mod` 和 `go.sum` 发生了什么变化。
+--- practice-answer
+目录结构：
+
+```text
+greet-app/
+  go.mod
+  main.go
+  internal/greet/greet.go
+```
+
+`internal/greet/greet.go`：
+
+```go
+package greet
+
+import "strings"
+
+func Hello(name string) string {
+	return "Hello, " + normalize(name) + "!"
+}
+
+func normalize(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "Gopher"
+	}
+	return name
+}
+```
+
+`main.go`：
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"example.com/greet-app/internal/greet"
+	"github.com/google/uuid"
+)
+
+func main() {
+	fmt.Println(greet.Hello("  Bo ")) // Hello, Bo!
+	fmt.Println(uuid.NewString())
+	// greet.normalize("x") // 编译错误：undefined: greet.normalize（小写，未导出）
+}
+```
+
+```bash
+go get github.com/google/uuid@latest
+go run .
+```
+
+`go.mod` 多了一行 `require github.com/google/uuid v1.x.x`，同时生成了记录校验和的 `go.sum`。Go 1.27 起标准库也有了 `uuid` 包（`import "uuid"`，需要 go.mod 声明 `go 1.27`），新项目可以不再引入这个第三方依赖。

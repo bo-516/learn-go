@@ -1,0 +1,240 @@
+=== learn-02
+title: 变量、:= 与零值
+summary: var 和 := 两种声明方式、多重赋值，以及 Go 里“没有 undefined”的零值规则。
+syntax: short-var, var-zero, multi-assign
+--- body
+Go 是静态类型语言：每个变量在编译期就有确定的类型，之后不能改成别的类型。
+
+**两种声明方式**
+
+```go
+var age int = 18     // 完整写法：var 名字 类型 = 值
+var name = "Bo"      // 类型可以由右边推导出来
+var count int        // 不给值：自动是“零值” 0
+
+city := "Singapore"  // 短变量声明：声明 + 赋值一步完成，只能在函数内部用
+x, y := 1, 2         // 一次声明多个
+x, y = y, x          // 多重赋值：交换两个变量，不需要临时变量
+```
+
+经验法则：函数里优先用 `:=`；需要零值、需要显式写类型、或者在包级别（函数外）时用 `var`。
+
+**零值：Go 没有 undefined**
+
+声明了但没赋值的变量不会是 `undefined`，而是该类型的**零值**：
+
+| 类型 | 零值 |
+| --- | --- |
+| `int`、`float64` 等数字 | `0` |
+| `string` | `""`（空字符串） |
+| `bool` | `false` |
+| 指针、切片、map、channel、函数、接口 | `nil` |
+| 结构体 | 每个字段各自取零值 |
+
+```go
+var s string
+fmt.Println(s == "", len(s)) // true 0，不会报错
+```
+
+设计 API 时可以利用这一点：让类型的零值本身就“能用”（例如 `sync.Mutex`、`strings.Builder` 直接声明就能用，不需要构造函数）。
+
+**常见的三个符号**
+
+- `=`：给**已经存在**的变量赋值。
+- `:=`：声明**新**变量并赋值，左边至少要有一个新变量。
+- `_`：空白标识符，表示“这个值我不要”，例如 `_, err := strconv.Atoi(s)`。
+--- compare
+声明：TS 用 `let` / `const`，类型标注写在冒号后面；Go 的类型写在名字后面，没有冒号。
+
+```ts
+let age: number = 18;
+let name = "Bo";          // 推导为 string
+let count: number;        // 使用前没赋值：undefined（严格模式下编译报错）
+const city = "Singapore";
+```
+
+```go
+var age int = 18
+name := "Bo"     // 推导为 string
+var count int    // 0，不存在“未初始化”
+city := "Singapore" // 想要真正的常量用 const，见第 4 课
+```
+
+交换变量：
+
+```ts
+let a = 1, b = 2;
+[a, b] = [b, a]; // 解构赋值
+```
+
+```go
+a, b := 1, 2
+a, b = b, a // 多重赋值，右边先全部求值再赋给左边
+```
+
+TS 的 `let` 可以先不初始化、之后再赋值，期间是 `undefined`；Go 里每个变量从声明起就有一个合法的值，所以不需要 `?.`、`??` 来防 `undefined`。
+--- pitfalls
+- `:=` 左边全是已有变量会报 `no new variables on left side of :=`；这时应该用 `=`。
+- 在 `if` / `for` 的代码块里用 `:=` 会**新建**一个同名变量，遮蔽外层变量，外层的值并没有被改掉（shadowing）。
+- 包级别（函数外面）不能用 `:=`，只能用 `var`。
+- 声明了不用的局部变量是编译错误；包级别变量不受这个限制。
+- 零值不等于“没设置”：`Age int` 是 `0` 时，你分不清是用户填了 0 还是没填。需要区分时用指针 `*int`（`nil` 表示没填），之前聊 JSON `omitempty` 时提到过。
+
+=== learn-02-1
+title: 交换与多重赋值
+--- desc
+实现 `SwapPair(a, b string) (string, string)`，返回交换后的两个值；再实现 `Rotate3(a, b, c int) (int, int, int)`，把三个数向左轮转一位：`Rotate3(1, 2, 3)` 返回 `2, 3, 1`。
+
+要求用多重赋值 `a, b = b, a` 的写法，不要引入临时变量。
+--- solution
+package main
+
+func SwapPair(a, b string) (string, string) {
+	// @solution
+	a, b = b, a
+	return a, b
+	// @starter
+	// return a, b // TODO
+	// @end
+}
+
+func Rotate3(a, b, c int) (int, int, int) {
+	// @solution
+	a, b, c = b, c, a
+	return a, b, c
+	// @starter
+	// return a, b, c // TODO
+	// @end
+}
+--- test
+package main
+
+import "testing"
+
+func TestSwapPair(t *testing.T) {
+	x, y := SwapPair("left", "right")
+	if x != "right" || y != "left" {
+		t.Fatalf("SwapPair(\"left\", \"right\") = %q, %q，期望 \"right\", \"left\"", x, y)
+	}
+}
+
+func TestRotate3(t *testing.T) {
+	a, b, c := Rotate3(1, 2, 3)
+	if a != 2 || b != 3 || c != 1 {
+		t.Fatalf("Rotate3(1, 2, 3) = %d, %d, %d，期望 2, 3, 1", a, b, c)
+	}
+}
+--- explain
+**思路**
+
+Go 的多重赋值会先把右边所有表达式求值，再依次赋给左边，所以 `a, b = b, a` 天然就是交换。
+
+**代码讲解**
+
+1. `(a, b string)`：相邻参数类型相同可以合并写。
+2. `(string, string)`：函数可以返回多个值，返回类型用括号包起来。
+3. `a, b, c = b, c, a`：右边先算出 `(2, 3, 1)`，再赋给 `a, b, c`。
+
+**易错点**
+
+- 写成 `a = b; b = a` 两行会丢失原来的 `a`，两个变量变成同一个值。
+- 这里用 `=` 而不是 `:=`：`a`、`b` 是参数，已经声明过了。
+
+=== learn-02-2
+title: 用零值判断“没配置”：填充默认配置
+--- desc
+服务启动时常常要给没配置的字段填默认值。给定：
+
+```go
+type Config struct {
+	Host    string
+	Port    int
+	Debug   bool
+	Workers int
+}
+```
+
+实现 `WithDefaults(c Config) Config`：
+
+- `Host` 是零值（空字符串）时改成 `"localhost"`；
+- `Port` 是零值时改成 `8080`；
+- `Workers` 是零值时改成 `4`；
+- `Debug` 保持原样（`false` 本来就是合理的默认值）；
+- 已经配置过的字段不要改。
+
+结构体第 9 课才细讲，这里只需要知道用 `c.Host` 读写字段。
+--- solution
+package main
+
+type Config struct {
+	Host    string
+	Port    int
+	Debug   bool
+	Workers int
+}
+
+func WithDefaults(c Config) Config {
+	// @solution
+	if c.Host == "" {
+		c.Host = "localhost"
+	}
+	if c.Port == 0 {
+		c.Port = 8080
+	}
+	if c.Workers == 0 {
+		c.Workers = 4
+	}
+	// @end
+	return c
+}
+--- test
+package main
+
+import "testing"
+
+func TestWithDefaults(t *testing.T) {
+	var empty Config // 全部是零值
+	got := WithDefaults(empty)
+	want := Config{Host: "localhost", Port: 8080, Workers: 4}
+	if got != want {
+		t.Fatalf("WithDefaults(Config{}) = %+v，期望 %+v", got, want)
+	}
+
+	custom := Config{Host: "0.0.0.0", Port: 9000, Debug: true, Workers: 16}
+	if got := WithDefaults(custom); got != custom {
+		t.Fatalf("已配置的字段被改了：%+v，期望 %+v", got, custom)
+	}
+
+	partial := Config{Port: 3000}
+	got = WithDefaults(partial)
+	want = Config{Host: "localhost", Port: 3000, Workers: 4}
+	if got != want {
+		t.Fatalf("WithDefaults(%+v) = %+v，期望 %+v", partial, got, want)
+	}
+}
+
+func TestWithDefaultsDoesNotModifyCaller(t *testing.T) {
+	c := Config{}
+	WithDefaults(c)
+	if c != (Config{}) {
+		t.Fatalf("调用方的 Config 被修改了：%+v", c)
+	}
+}
+--- explain
+**思路**
+
+`var empty Config` 声明出来的结构体，每个字段都是零值：`""`、`0`、`false`。逐个字段和零值比较，是零值就填默认值。
+
+**代码讲解**
+
+1. `c Config` 是按值传入的**副本**，在函数里改 `c.Host` 不会影响调用方，所以第二个测试能通过。
+2. 结构体可以直接用 `==` 比较（所有字段都可比较时），测试里 `got != want` 就是这么用的。
+3. `%+v` 打印结构体时会带上字段名，调试很方便。
+
+**易错点**
+
+- 零值判断的局限：如果 `Port: 0` 是合法配置（比如“随机端口”），就没法和“没配置”区分，这时要用 `*int` 或者单独的 `PortSet bool`。
+
+**延伸**
+
+Go 1.24 给 JSON 标签加了 `omitzero`，序列化时按零值跳过字段，和这里的零值判断是同一个思路。

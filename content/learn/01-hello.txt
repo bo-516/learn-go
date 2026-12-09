@@ -1,0 +1,180 @@
+=== learn-01
+title: Hello, Go：程序结构与 go run
+summary: 认识一个 Go 程序的骨架：package、import、func main，以及 go run / go build / go fmt 这几个最常用的命令。
+syntax: fmt
+--- body
+先装好 Go（`go version` 能看到版本号就行），然后新建一个文件 `main.go`：
+
+```go
+package main // 1. 每个文件都属于一个包；可执行程序的入口包必须叫 main
+
+import "fmt" // 2. 导入标准库的 fmt 包（格式化输入输出）
+
+// 3. 程序从 main 包的 main 函数开始执行，没有参数也没有返回值
+func main() {
+	fmt.Println("Hello, Go!")
+}
+```
+
+在同一个目录执行：
+
+```bash
+go run main.go        # 编译并立即运行，适合写代码时试一试
+go build -o hello .   # 编译成一个独立的可执行文件 ./hello，部署时直接拷过去就能跑
+go fmt ./...          # 按官方风格格式化全部代码（编辑器一般保存时自动做）
+```
+
+**几个第一眼就该知道的事**
+
+- Go 是**编译型**语言：先编译成机器码再运行，编译期就做完类型检查。没有 `tsc` 这一步，也不需要 Node 这样的运行时，产物就是一个二进制文件。
+- 语句末尾**不写分号**（编译器会自动补）。左花括号 `{` **必须**和 `func`、`if` 写在同一行，换行会编译失败。
+- 缩进用 Tab，代码风格不用争：`gofmt` 说了算。
+- 导入了却没用的包、声明了却没用的局部变量，都是**编译错误**，不是警告。
+- 名字**首字母大写**才能被别的包访问（`fmt.Println` 的 `P` 是大写），相当于 TS 的 `export`。第 13 课细讲。
+
+**fmt 最常用的三个函数**
+
+```go
+fmt.Println("a", 1, true)            // 空格分隔，末尾换行：a 1 true
+fmt.Printf("%s 今年 %d 岁\n", "Bo", 18) // 格式化输出，不自动换行
+s := fmt.Sprintf("%v", []int{1, 2})  // 格式化成字符串返回："[1 2]"
+```
+
+常用占位符：`%v` 任意值、`%+v` 带字段名的结构体、`%d` 整数、`%s` 字符串、`%q` 带引号的字符串、`%T` 类型、`%.2f` 两位小数。
+--- compare
+入口：TS 的文件从上往下执行；Go 只从 `main` 包的 `main()` 开始，包级别不能直接写语句。
+
+```ts
+// index.ts
+import { format } from "node:util";
+
+console.log("Hello, TS!");
+const s = format("%s is %d", "Bo", 18);
+```
+
+```go
+// main.go
+package main
+
+import "fmt"
+
+func main() {
+	fmt.Println("Hello, Go!")
+	s := fmt.Sprintf("%s is %d", "Bo", 18)
+	_ = s // 声明了不用会编译失败，用 _ 显式丢弃
+}
+```
+
+运行方式：TS 要先编译或借助 tsx / ts-node / Bun；Go 一条命令编译 + 运行。
+
+```ts
+// package.json
+// "scripts": { "dev": "tsx index.ts", "build": "tsc" }
+// 运行产物仍然需要 node 才能跑
+```
+
+```go
+// 终端
+// go run .            开发时
+// go build -o app .   得到单个二进制，拷到服务器直接 ./app
+```
+--- pitfalls
+- `{` 换行写会报 `syntax error: unexpected semicolon or newline before {`，因为编译器在行尾自动插了分号。
+- `imported and not used: "os"`、`declared and not used: x` 都是编译错误。临时调试可以写 `_ = x`。
+- 可执行程序必须是 `package main` + `func main()`；写成别的包名，`go build` 只会编译成库，不会生成可执行文件。
+- `fmt.Printf` 不会自动换行，记得加 `\n`。
+- 字符串只能用双引号 `"..."` 或反引号 `` `...` ``（原样字符串，可以跨行）。单引号 `'a'` 是一个字符（rune），不是字符串。
+--- practice
+在自己电脑上做一遍：
+
+1. 新建目录 `hello`，在里面执行 `go mod init hello`（第 13 课会讲模块，现在照做即可）。
+2. 写 `main.go`，打印 `你好，<你的名字>`，用 `go run .` 运行。
+3. 用 `go build -o hello .` 编译，再执行 `./hello`（Windows 是 `hello.exe`）。
+4. 故意把 `func main() {` 的 `{` 换到下一行，再运行一次，读一读编译器的报错。
+--- practice-answer
+```bash
+mkdir hello && cd hello
+go mod init hello
+```
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	name := "少波"
+	fmt.Printf("你好，%s\n", name)
+}
+```
+
+```bash
+go run .            # 你好，少波
+go build -o hello .
+./hello             # 你好，少波
+```
+
+把 `{` 换行后会看到类似 `./main.go:5:6: missing function body` 和 `syntax error: unexpected semicolon or newline before {` 的报错：Go 在行尾自动补分号，所以花括号必须和 `func` 写在同一行。
+
+=== learn-01-1
+title: 你的第一个函数：Greeting
+--- desc
+实现 `Greeting(name string) string`，返回打招呼的字符串：
+
+- `Greeting("Bo")` 返回 `"Hello, Bo!"`
+- 名字是空字符串时返回 `"Hello, Gopher!"`
+
+提示：用 `fmt.Sprintf` 拼字符串，`if name == ""` 判断空字符串。
+--- solution
+package main
+
+import "fmt"
+
+func Greeting(name string) string {
+	// @solution
+	if name == "" {
+		name = "Gopher"
+	}
+	return fmt.Sprintf("Hello, %s!", name)
+	// @starter
+	// return "" // TODO
+	// @end
+}
+
+func main() {
+	fmt.Println(Greeting("Bo"))
+}
+--- test
+package main
+
+import "testing"
+
+func TestGreeting(t *testing.T) {
+	cases := map[string]string{
+		"Bo":   "Hello, Bo!",
+		"少波":   "Hello, 少波!",
+		"":     "Hello, Gopher!",
+		"Rob ": "Hello, Rob !",
+	}
+	for in, want := range cases {
+		if got := Greeting(in); got != want {
+			t.Errorf("Greeting(%q) = %q，期望 %q", in, got, want)
+		}
+	}
+}
+--- explain
+**思路**
+
+先处理特殊情况（空名字换成 `Gopher`），再用 `fmt.Sprintf` 按模板拼出结果。
+
+**代码讲解**
+
+1. `func Greeting(name string) string`：参数写成 `名字 类型`，返回值类型写在参数列表后面，和 TS 的 `function greeting(name: string): string` 顺序一样，只是没有冒号。
+2. `if name == ""`：条件不需要括号，但花括号必须有。
+3. 参数在函数里就是普通的局部变量，可以直接重新赋值，不影响调用方（Go 默认传值，第 10 课细讲）。
+4. `fmt.Sprintf` 返回格式化后的字符串，`%s` 是字符串占位符。
+
+**易错点**
+
+- 字符串要用双引号；`'Bo'` 是编译错误。
+- 测试文件也是 `package main`：同一个包里的测试可以直接调用 `Greeting`。

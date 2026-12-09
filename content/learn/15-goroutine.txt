@@ -1,0 +1,384 @@
+=== learn-15
+title: goroutine 与 channel 入门
+summary: 用 go 关键字启动并发任务，用 WaitGroup 等待、用 channel 传递结果、用 Mutex 保护共享数据，用 select 做超时。
+syntax: goroutine, chan, chan-buffered, chan-close, range-chan, waitgroup, mutex, select, context
+--- body
+**goroutine：在函数调用前加 go**
+
+```go
+go sendEmail(user)   // 立即返回，sendEmail 在另一个 goroutine 里并发执行
+go func() {
+	fmt.Println("匿名函数也可以")
+}()
+```
+
+goroutine 是 Go 运行时调度的轻量级线程，初始栈只有几 KB，一个程序开几万个也没问题。`main` 函数返回时，所有 goroutine 都会被直接终止，所以需要某种方式**等它们结束**。
+
+**sync.WaitGroup：等一组 goroutine 结束**
+
+```go
+var wg sync.WaitGroup
+for _, url := range urls {
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		fetch(url) // Go 1.22+ 每轮的 url 都是新变量，可以直接在闭包里用
+	}()
+}
+wg.Wait() // 阻塞，直到计数归零
+```
+
+Go 1.25 新增了 `wg.Go(func() { ... })`，自动处理 `Add` 和 `Done`；本站练习按 Go 1.24 编写，用 Add / Done。
+
+**channel：goroutine 之间传递数据**
+
+```go
+ch := make(chan int)      // 无缓冲：发送方会阻塞，直到有接收方来取
+ch2 := make(chan int, 10) // 有缓冲：缓冲区没满时发送不阻塞
+
+go func() {
+	ch <- 42              // 发送
+}()
+v := <-ch                 // 接收（阻塞直到有数据）
+
+close(ch2)                // 发送方关闭 channel，表示不会再发了
+for v := range ch2 { }    // 一直读到 channel 被关闭且数据读完
+```
+
+Go 的格言：**不要通过共享内存来通信，而要通过通信来共享内存。**
+
+**sync.Mutex：保护共享数据**
+
+多个 goroutine 同时读写同一个变量（且至少一个在写）就是**数据竞争**，结果不可预测。要么用 channel 把数据交给一个 goroutine 管，要么加锁：
+
+```go
+type Counter struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+func (c *Counter) Inc(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.n[key]++
+}
+```
+
+`go test -race`、`go run -race` 能检测出数据竞争，并发代码一定要用它跑一遍测试（这一课的练习就是用 `-race` 运行的）。
+
+**select：同时等多个 channel**
+
+```go
+select {
+case res := <-results:
+	fmt.Println(res)
+case <-time.After(2 * time.Second):
+	fmt.Println("超时")
+case <-ctx.Done(): // 请求被取消（context 是后端代码的标配）
+	return ctx.Err()
+}
+```
+
+在 HTTP 服务里，每个请求都已经运行在自己的 goroutine 里了；`r.Context()` 会在客户端断开时被取消，往下调用数据库、其他服务时把它传下去。
+--- compare
+TS（Node / Bun）是单线程 + 事件循环，`async` 函数在等待 I/O 时让出；Go 的 goroutine 真正并行地跑在多个 CPU 核上。
+
+```ts
+const results = await Promise.all(
+  urls.map((url) => fetch(url).then((r) => r.status)),
+);
+```
+
+```go
+results := make([]int, len(urls))
+var wg sync.WaitGroup
+for i, url := range urls {
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		results[i] = fetchStatus(url) // 每个 goroutine 写不同的下标，不冲突
+	}()
+}
+wg.Wait()
+```
+
+超时：
+
+```ts
+const res = await Promise.race([
+  work(),
+  new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 2000)),
+]);
+```
+
+```go
+select {
+case res := <-workCh:
+	fmt.Println(res)
+case <-time.After(2 * time.Second):
+	fmt.Println("timeout")
+}
+```
+
+JS 单线程，`counter++` 永远不会被“打断”；Go 里多个 goroutine 同时 `counter++` 就是数据竞争，必须加锁或用 `sync/atomic`。
+
+```ts
+let counter = 0;
+await Promise.all(items.map(async () => { counter++; })); // 安全
+```
+
+```go
+var mu sync.Mutex
+counter := 0
+// 每个 goroutine 里：
+mu.Lock()
+counter++
+mu.Unlock()
+```
+--- pitfalls
+- `main` 返回时不会等 goroutine 结束；用 `WaitGroup` 或 channel 等待。
+- `wg.Add(1)` 要在 `go` 语句**之前**调用，写在 goroutine 里面可能 `Wait` 先执行完。
+- 往没有接收方的无缓冲 channel 发送会永远阻塞，这样的 goroutine 永远不会退出，就是 goroutine 泄漏（Go 1.27 的 pprof 新增了 `goroutineleak` 分析帮助排查）。
+- 只能由发送方 `close` channel；向已关闭的 channel 发送、重复关闭都会 panic。
+- map 不是并发安全的，多个 goroutine 同时写会直接崩溃。
+- `sync.Mutex` 不能被拷贝，包含它的结构体要通过指针传递。
+
+=== learn-15-1
+title: 并发调用：保持结果顺序
+race: true
+--- desc
+实现 `FetchAll(ids []int, fetch func(int) string) []string`：对每个 id **并发地**调用 `fetch`，等全部完成后返回结果，结果顺序必须和 `ids` 的顺序一致。
+
+测试里的 `fetch` 会等到所有调用都开始后才返回（等不到就超时报错），所以一个一个顺序调用是通不过的。
+--- solution
+package main
+
+import "sync"
+
+func FetchAll(ids []int, fetch func(int) string) []string {
+	results := make([]string, len(ids))
+	// @solution
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i] = fetch(id)
+		}()
+	}
+	wg.Wait()
+	// @starter
+	// for i, id := range ids {
+	// 	results[i] = fetch(id) // TODO：改成并发
+	// }
+	// @end
+	return results
+}
+--- test
+package main
+
+import (
+	"fmt"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestFetchAllConcurrent(t *testing.T) {
+	ids := []int{5, 3, 9, 1, 7}
+	var (
+		mu      sync.Mutex
+		started int
+		all     = make(chan struct{})
+	)
+	fetch := func(id int) string {
+		mu.Lock()
+		started++
+		if started == len(ids) {
+			close(all)
+		}
+		mu.Unlock()
+		select {
+		case <-all:
+			return fmt.Sprintf("user-%d", id)
+		case <-time.After(300 * time.Millisecond):
+			return "timeout"
+		}
+	}
+	got := FetchAll(ids, fetch)
+	want := []string{"user-5", "user-3", "user-9", "user-1", "user-7"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("FetchAll = %q\n期望 %q\n（出现 timeout 说明调用不是并发的）", got, want)
+	}
+}
+
+func TestFetchAllEmpty(t *testing.T) {
+	if got := FetchAll(nil, func(int) string { return "x" }); len(got) != 0 {
+		t.Fatalf("空输入应该返回空切片，得到 %q", got)
+	}
+}
+--- explain
+**思路**
+
+每个 id 启动一个 goroutine，各自把结果写到 `results[i]`；用 `WaitGroup` 等待全部完成。因为每个 goroutine 写的是不同的下标，不需要加锁，结果顺序也天然正确。
+
+**代码讲解**
+
+1. `results := make([]string, len(ids))`：提前分配好长度，goroutine 按下标写入。
+2. `wg.Add(1)` 在 `go` 之前调用，保证 `Wait` 不会提前返回。
+3. `defer wg.Done()`：即使 `fetch` panic 也会执行（虽然 panic 本身仍会让程序崩溃）。
+4. Go 1.22+ 每轮循环的 `i`、`id` 都是新变量，闭包直接捕获是安全的；更早的版本要写 `go func(i, id int) { ... }(i, id)`。
+5. `wg.Wait()` 返回后，所有写入都对当前 goroutine 可见，读取 `results` 没有数据竞争。
+
+**易错点**
+
+- 用 channel 收集结果时，接收顺序是完成的先后顺序，不是 ids 的顺序；要么带上下标，要么像这里一样按下标写。
+- 多个 goroutine `append` 到同一个切片是数据竞争，`-race` 会报错。
+
+=== learn-15-2
+title: 并发安全的计数器与生产者-消费者
+race: true
+--- desc
+1. 实现并发安全的 `SafeCounter`：
+
+```go
+type SafeCounter struct { ... }
+func NewSafeCounter() *SafeCounter
+func (c *SafeCounter) Inc(key string)
+func (c *SafeCounter) Get(key string) int
+```
+
+多个 goroutine 同时调用 `Inc` / `Get` 不能有数据竞争（测试用 `-race` 运行）。
+
+2. 实现 `SumSquares(nums []int, workers int) int`：启动 `workers` 个 goroutine，从一个 channel 里领取数字、计算平方，把结果发到另一个 channel，最后汇总所有平方和。
+--- solution
+package main
+
+import "sync"
+
+type SafeCounter struct {
+	// @solution
+	mu sync.Mutex
+	// @end
+	m map[string]int
+}
+
+func NewSafeCounter() *SafeCounter {
+	return &SafeCounter{m: make(map[string]int)}
+}
+
+func (c *SafeCounter) Inc(key string) {
+	// @solution
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// @end
+	c.m[key]++
+}
+
+func (c *SafeCounter) Get(key string) int {
+	// @solution
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// @end
+	return c.m[key]
+}
+
+func SumSquares(nums []int, workers int) int {
+	jobs := make(chan int)
+	results := make(chan int)
+	// @solution
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for n := range jobs {
+				results <- n * n
+			}
+		}()
+	}
+	go func() {
+		for _, n := range nums {
+			jobs <- n
+		}
+		close(jobs)
+	}()
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+	total := 0
+	for r := range results {
+		total += r
+	}
+	return total
+	// @starter
+	// _, _ = jobs, results // TODO：启动 workers 个 goroutine
+	// return 0
+	// @end
+}
+--- test
+package main
+
+import (
+	"sync"
+	"testing"
+)
+
+func TestSafeCounter(t *testing.T) {
+	c := NewSafeCounter()
+	var wg sync.WaitGroup
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				c.Inc("hits")
+				_ = c.Get("hits")
+			}
+		}()
+	}
+	wg.Wait()
+	if got := c.Get("hits"); got != 5000 {
+		t.Fatalf("Get(\"hits\") = %d，期望 5000", got)
+	}
+	if got := c.Get("none"); got != 0 {
+		t.Fatalf("不存在的键应该返回 0，得到 %d", got)
+	}
+}
+
+func TestSumSquares(t *testing.T) {
+	nums := make([]int, 100)
+	want := 0
+	for i := range nums {
+		nums[i] = i + 1
+		want += (i + 1) * (i + 1)
+	}
+	for _, w := range []int{1, 3, 8} {
+		if got := SumSquares(nums, w); got != want {
+			t.Errorf("SumSquares(1..100, %d) = %d，期望 %d", w, got, want)
+		}
+	}
+	if got := SumSquares(nil, 4); got != 0 {
+		t.Errorf("SumSquares(nil, 4) = %d，期望 0", got)
+	}
+}
+--- explain
+**思路**
+
+计数器：在结构体里放一把 `sync.Mutex`，每次读写 map 前加锁。平方和：经典的“工作池”模式，三类 goroutine 各司其职：一个负责发任务，若干 worker 负责计算，一个负责在 worker 全部结束后关闭结果 channel，主 goroutine 负责汇总。
+
+**代码讲解**
+
+1. `mu sync.Mutex` 的零值就是一把可用的锁，不需要初始化。
+2. `c.mu.Lock(); defer c.mu.Unlock()`：`Get` 也要加锁，并发读写 map 都算数据竞争。
+3. `for range workers`：Go 1.22+ 可以直接 range 一个整数。
+4. 每个 worker `for n := range jobs`：channel 关闭且读空后循环结束，worker 退出。
+5. 发任务放在单独的 goroutine 里：`jobs` 和 `results` 都是无缓冲的，如果主 goroutine 自己发任务，就没人接收结果，会死锁。
+6. `wg.Wait(); close(results)`：所有 worker 都退出后才关闭 `results`，主 goroutine 的 `for r := range results` 才能结束。
+
+**易错点**
+
+- 只给 `Inc` 加锁、`Get` 不加锁，`-race` 依然会报告数据竞争。
+- 在 worker 里 `close(results)`：第一个 worker 关闭后，其他 worker 再发送就会 panic。

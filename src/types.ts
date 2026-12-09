@@ -59,6 +59,29 @@ export interface SyntaxCard {
   body: string; // Markdown
 }
 
+/** 基础入门里「和 TypeScript 对比」的一组代码。 */
+export interface ComparePair {
+  note?: string; // Markdown
+  ts: string;
+  go: string;
+}
+
+/** 基础入门的一节课（content/learn/*.txt 生成）。 */
+export interface Lesson {
+  id: string; // learn-01
+  no: number;
+  title: string;
+  summary: string;
+  body: string; // Markdown
+  compare: ComparePair[];
+  compareNote?: string;
+  pitfalls: string; // Markdown
+  practice?: string; // 本地动手练习（Markdown）
+  practiceAnswer?: string;
+  syntax: string[]; // 相关语法卡片 id
+  tasks: CodeTaskData[];
+}
+
 /** 语法点 → 用到它的练习。refs 里每个练习只存一次标题和链接。 */
 export interface SyntaxUsage {
   refs: Record<string, [label: string, href: string]>;

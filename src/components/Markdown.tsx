@@ -7,6 +7,7 @@ import bash from "highlight.js/lib/languages/bash";
 import sql from "highlight.js/lib/languages/sql";
 import lua from "highlight.js/lib/languages/lua";
 import json from "highlight.js/lib/languages/json";
+import typescript from "highlight.js/lib/languages/typescript";
 import { unescapeMarkdown } from "../lib/copyText";
 
 hljs.registerLanguage("go", go);
@@ -14,6 +15,8 @@ hljs.registerLanguage("bash", bash);
 hljs.registerLanguage("sql", sql);
 hljs.registerLanguage("lua", lua);
 hljs.registerLanguage("json", json);
+hljs.registerLanguage("typescript", typescript);
+hljs.registerAliases(["ts"], { languageName: "typescript" });
 
 export function highlight(code: string, lang = "go"): string {
   if (!hljs.getLanguage(lang)) return escapeHTML(code);

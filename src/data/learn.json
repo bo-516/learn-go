@@ -1,0 +1,939 @@
+{
+  "lessons": [
+    {
+      "id": "learn-01",
+      "no": 1,
+      "title": "Hello, Go：程序结构与 go run",
+      "summary": "认识一个 Go 程序的骨架：package、import、func main，以及 go run / go build / go fmt 这几个最常用的命令。",
+      "body": "先装好 Go（`go version` 能看到版本号就行），然后新建一个文件 `main.go`：\n\n```go\npackage main // 1. 每个文件都属于一个包；可执行程序的入口包必须叫 main\n\nimport \"fmt\" // 2. 导入标准库的 fmt 包（格式化输入输出）\n\n// 3. 程序从 main 包的 main 函数开始执行，没有参数也没有返回值\nfunc main() {\n\tfmt.Println(\"Hello, Go!\")\n}\n```\n\n在同一个目录执行：\n\n```bash\ngo run main.go        # 编译并立即运行，适合写代码时试一试\ngo build -o hello .   # 编译成一个独立的可执行文件 ./hello，部署时直接拷过去就能跑\ngo fmt ./...          # 按官方风格格式化全部代码（编辑器一般保存时自动做）\n```\n\n**几个第一眼就该知道的事**\n\n- Go 是**编译型**语言：先编译成机器码再运行，编译期就做完类型检查。没有 `tsc` 这一步，也不需要 Node 这样的运行时，产物就是一个二进制文件。\n- 语句末尾**不写分号**（编译器会自动补）。左花括号 `{` **必须**和 `func`、`if` 写在同一行，换行会编译失败。\n- 缩进用 Tab，代码风格不用争：`gofmt` 说了算。\n- 导入了却没用的包、声明了却没用的局部变量，都是**编译错误**，不是警告。\n- 名字**首字母大写**才能被别的包访问（`fmt.Println` 的 `P` 是大写），相当于 TS 的 `export`。第 13 课细讲。\n\n**fmt 最常用的三个函数**\n\n```go\nfmt.Println(\"a\", 1, true)            // 空格分隔，末尾换行：a 1 true\nfmt.Printf(\"%s 今年 %d 岁\\n\", \"Bo\", 18) // 格式化输出，不自动换行\ns := fmt.Sprintf(\"%v\", []int{1, 2})  // 格式化成字符串返回：\"[1 2]\"\n```\n\n常用占位符：`%v` 任意值、`%+v` 带字段名的结构体、`%d` 整数、`%s` 字符串、`%q` 带引号的字符串、`%T` 类型、`%.2f` 两位小数。",
+      "compare": [
+        {
+          "note": "入口：TS 的文件从上往下执行；Go 只从 `main` 包的 `main()` 开始，包级别不能直接写语句。",
+          "ts": "// index.ts\nimport { format } from \"node:util\";\n\nconsole.log(\"Hello, TS!\");\nconst s = format(\"%s is %d\", \"Bo\", 18);",
+          "go": "// main.go\npackage main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"Hello, Go!\")\n\ts := fmt.Sprintf(\"%s is %d\", \"Bo\", 18)\n\t_ = s // 声明了不用会编译失败，用 _ 显式丢弃\n}"
+        },
+        {
+          "note": "运行方式：TS 要先编译或借助 tsx / ts-node / Bun；Go 一条命令编译 + 运行。",
+          "ts": "// package.json\n// \"scripts\": { \"dev\": \"tsx index.ts\", \"build\": \"tsc\" }\n// 运行产物仍然需要 node 才能跑",
+          "go": "// 终端\n// go run .            开发时\n// go build -o app .   得到单个二进制，拷到服务器直接 ./app"
+        }
+      ],
+      "pitfalls": "- `{` 换行写会报 `syntax error: unexpected semicolon or newline before {`，因为编译器在行尾自动插了分号。\n- `imported and not used: \"os\"`、`declared and not used: x` 都是编译错误。临时调试可以写 `_ = x`。\n- 可执行程序必须是 `package main` + `func main()`；写成别的包名，`go build` 只会编译成库，不会生成可执行文件。\n- `fmt.Printf` 不会自动换行，记得加 `\\n`。\n- 字符串只能用双引号 `\"...\"` 或反引号 `` `...` ``（原样字符串，可以跨行）。单引号 `'a'` 是一个字符（rune），不是字符串。",
+      "practice": "在自己电脑上做一遍：\n\n1. 新建目录 `hello`，在里面执行 `go mod init hello`（第 13 课会讲模块，现在照做即可）。\n2. 写 `main.go`，打印 `你好，\u003c你的名字\u003e`，用 `go run .` 运行。\n3. 用 `go build -o hello .` 编译，再执行 `./hello`（Windows 是 `hello.exe`）。\n4. 故意把 `func main() {` 的 `{` 换到下一行，再运行一次，读一读编译器的报错。",
+      "practiceAnswer": "```bash\nmkdir hello \u0026\u0026 cd hello\ngo mod init hello\n```\n\n```go\npackage main\n\nimport \"fmt\"\n\nfunc main() {\n\tname := \"少波\"\n\tfmt.Printf(\"你好，%s\\n\", name)\n}\n```\n\n```bash\ngo run .            # 你好，少波\ngo build -o hello .\n./hello             # 你好，少波\n```\n\n把 `{` 换行后会看到类似 `./main.go:5:6: missing function body` 和 `syntax error: unexpected semicolon or newline before {` 的报错：Go 在行尾自动补分号，所以花括号必须和 `func` 写在同一行。",
+      "syntax": [
+        "fmt"
+      ],
+      "tasks": [
+        {
+          "id": "learn-01-1",
+          "title": "你的第一个函数：Greeting",
+          "desc": "实现 `Greeting(name string) string`，返回打招呼的字符串：\n\n- `Greeting(\"Bo\")` 返回 `\"Hello, Bo!\"`\n- 名字是空字符串时返回 `\"Hello, Gopher!\"`\n\n提示：用 `fmt.Sprintf` 拼字符串，`if name == \"\"` 判断空字符串。",
+          "starter": "package main\n\nimport \"fmt\"\n\nfunc Greeting(name string) string {\n\treturn \"\" // TODO\n}\n\nfunc main() {\n\tfmt.Println(Greeting(\"Bo\"))\n}\n",
+          "solution": "package main\n\nimport \"fmt\"\n\nfunc Greeting(name string) string {\n\tif name == \"\" {\n\t\tname = \"Gopher\"\n\t}\n\treturn fmt.Sprintf(\"Hello, %s!\", name)\n}\n\nfunc main() {\n\tfmt.Println(Greeting(\"Bo\"))\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestGreeting(t *testing.T) {\n\tcases := map[string]string{\n\t\t\"Bo\":   \"Hello, Bo!\",\n\t\t\"少波\":   \"Hello, 少波!\",\n\t\t\"\":     \"Hello, Gopher!\",\n\t\t\"Rob \": \"Hello, Rob !\",\n\t}\n\tfor in, want := range cases {\n\t\tif got := Greeting(in); got != want {\n\t\t\tt.Errorf(\"Greeting(%q) = %q，期望 %q\", in, got, want)\n\t\t}\n\t}\n}\n",
+          "explain": "**思路**\n\n先处理特殊情况（空名字换成 `Gopher`），再用 `fmt.Sprintf` 按模板拼出结果。\n\n**代码讲解**\n\n1. `func Greeting(name string) string`：参数写成 `名字 类型`，返回值类型写在参数列表后面，和 TS 的 `function greeting(name: string): string` 顺序一样，只是没有冒号。\n2. `if name == \"\"`：条件不需要括号，但花括号必须有。\n3. 参数在函数里就是普通的局部变量，可以直接重新赋值，不影响调用方（Go 默认传值，第 10 课细讲）。\n4. `fmt.Sprintf` 返回格式化后的字符串，`%s` 是字符串占位符。\n\n**易错点**\n\n- 字符串要用双引号；`'Bo'` 是编译错误。\n- 测试文件也是 `package main`：同一个包里的测试可以直接调用 `Greeting`。",
+          "syntax": [
+            "fmt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-02",
+      "no": 2,
+      "title": "变量、:= 与零值",
+      "summary": "var 和 := 两种声明方式、多重赋值，以及 Go 里“没有 undefined”的零值规则。",
+      "body": "Go 是静态类型语言：每个变量在编译期就有确定的类型，之后不能改成别的类型。\n\n**两种声明方式**\n\n```go\nvar age int = 18     // 完整写法：var 名字 类型 = 值\nvar name = \"Bo\"      // 类型可以由右边推导出来\nvar count int        // 不给值：自动是“零值” 0\n\ncity := \"Singapore\"  // 短变量声明：声明 + 赋值一步完成，只能在函数内部用\nx, y := 1, 2         // 一次声明多个\nx, y = y, x          // 多重赋值：交换两个变量，不需要临时变量\n```\n\n经验法则：函数里优先用 `:=`；需要零值、需要显式写类型、或者在包级别（函数外）时用 `var`。\n\n**零值：Go 没有 undefined**\n\n声明了但没赋值的变量不会是 `undefined`，而是该类型的**零值**：\n\n| 类型 | 零值 |\n| --- | --- |\n| `int`、`float64` 等数字 | `0` |\n| `string` | `\"\"`（空字符串） |\n| `bool` | `false` |\n| 指针、切片、map、channel、函数、接口 | `nil` |\n| 结构体 | 每个字段各自取零值 |\n\n```go\nvar s string\nfmt.Println(s == \"\", len(s)) // true 0，不会报错\n```\n\n设计 API 时可以利用这一点：让类型的零值本身就“能用”（例如 `sync.Mutex`、`strings.Builder` 直接声明就能用，不需要构造函数）。\n\n**常见的三个符号**\n\n- `=`：给**已经存在**的变量赋值。\n- `:=`：声明**新**变量并赋值，左边至少要有一个新变量。\n- `_`：空白标识符，表示“这个值我不要”，例如 `_, err := strconv.Atoi(s)`。",
+      "compare": [
+        {
+          "note": "声明：TS 用 `let` / `const`，类型标注写在冒号后面；Go 的类型写在名字后面，没有冒号。",
+          "ts": "let age: number = 18;\nlet name = \"Bo\";          // 推导为 string\nlet count: number;        // 使用前没赋值：undefined（严格模式下编译报错）\nconst city = \"Singapore\";",
+          "go": "var age int = 18\nname := \"Bo\"     // 推导为 string\nvar count int    // 0，不存在“未初始化”\ncity := \"Singapore\" // 想要真正的常量用 const，见第 4 课"
+        },
+        {
+          "note": "交换变量：",
+          "ts": "let a = 1, b = 2;\n[a, b] = [b, a]; // 解构赋值",
+          "go": "a, b := 1, 2\na, b = b, a // 多重赋值，右边先全部求值再赋给左边"
+        }
+      ],
+      "compareNote": "TS 的 `let` 可以先不初始化、之后再赋值，期间是 `undefined`；Go 里每个变量从声明起就有一个合法的值，所以不需要 `?.`、`??` 来防 `undefined`。",
+      "pitfalls": "- `:=` 左边全是已有变量会报 `no new variables on left side of :=`；这时应该用 `=`。\n- 在 `if` / `for` 的代码块里用 `:=` 会**新建**一个同名变量，遮蔽外层变量，外层的值并没有被改掉（shadowing）。\n- 包级别（函数外面）不能用 `:=`，只能用 `var`。\n- 声明了不用的局部变量是编译错误；包级别变量不受这个限制。\n- 零值不等于“没设置”：`Age int` 是 `0` 时，你分不清是用户填了 0 还是没填。需要区分时用指针 `*int`（`nil` 表示没填），之前聊 JSON `omitempty` 时提到过。",
+      "syntax": [
+        "short-var",
+        "var-zero",
+        "multi-assign"
+      ],
+      "tasks": [
+        {
+          "id": "learn-02-1",
+          "title": "交换与多重赋值",
+          "desc": "实现 `SwapPair(a, b string) (string, string)`，返回交换后的两个值；再实现 `Rotate3(a, b, c int) (int, int, int)`，把三个数向左轮转一位：`Rotate3(1, 2, 3)` 返回 `2, 3, 1`。\n\n要求用多重赋值 `a, b = b, a` 的写法，不要引入临时变量。",
+          "starter": "package main\n\nfunc SwapPair(a, b string) (string, string) {\n\treturn a, b // TODO\n}\n\nfunc Rotate3(a, b, c int) (int, int, int) {\n\treturn a, b, c // TODO\n}\n",
+          "solution": "package main\n\nfunc SwapPair(a, b string) (string, string) {\n\ta, b = b, a\n\treturn a, b\n}\n\nfunc Rotate3(a, b, c int) (int, int, int) {\n\ta, b, c = b, c, a\n\treturn a, b, c\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestSwapPair(t *testing.T) {\n\tx, y := SwapPair(\"left\", \"right\")\n\tif x != \"right\" || y != \"left\" {\n\t\tt.Fatalf(\"SwapPair(\\\"left\\\", \\\"right\\\") = %q, %q，期望 \\\"right\\\", \\\"left\\\"\", x, y)\n\t}\n}\n\nfunc TestRotate3(t *testing.T) {\n\ta, b, c := Rotate3(1, 2, 3)\n\tif a != 2 || b != 3 || c != 1 {\n\t\tt.Fatalf(\"Rotate3(1, 2, 3) = %d, %d, %d，期望 2, 3, 1\", a, b, c)\n\t}\n}\n",
+          "explain": "**思路**\n\nGo 的多重赋值会先把右边所有表达式求值，再依次赋给左边，所以 `a, b = b, a` 天然就是交换。\n\n**代码讲解**\n\n1. `(a, b string)`：相邻参数类型相同可以合并写。\n2. `(string, string)`：函数可以返回多个值，返回类型用括号包起来。\n3. `a, b, c = b, c, a`：右边先算出 `(2, 3, 1)`，再赋给 `a, b, c`。\n\n**易错点**\n\n- 写成 `a = b; b = a` 两行会丢失原来的 `a`，两个变量变成同一个值。\n- 这里用 `=` 而不是 `:=`：`a`、`b` 是参数，已经声明过了。",
+          "syntax": [
+            "multi-assign",
+            "multi-return"
+          ]
+        },
+        {
+          "id": "learn-02-2",
+          "title": "用零值判断“没配置”：填充默认配置",
+          "desc": "服务启动时常常要给没配置的字段填默认值。给定：\n\n```go\ntype Config struct {\n\tHost    string\n\tPort    int\n\tDebug   bool\n\tWorkers int\n}\n```\n\n实现 `WithDefaults(c Config) Config`：\n\n- `Host` 是零值（空字符串）时改成 `\"localhost\"`；\n- `Port` 是零值时改成 `8080`；\n- `Workers` 是零值时改成 `4`；\n- `Debug` 保持原样（`false` 本来就是合理的默认值）；\n- 已经配置过的字段不要改。\n\n结构体第 9 课才细讲，这里只需要知道用 `c.Host` 读写字段。",
+          "starter": "package main\n\ntype Config struct {\n\tHost    string\n\tPort    int\n\tDebug   bool\n\tWorkers int\n}\n\nfunc WithDefaults(c Config) Config {\n\treturn c\n}\n",
+          "solution": "package main\n\ntype Config struct {\n\tHost    string\n\tPort    int\n\tDebug   bool\n\tWorkers int\n}\n\nfunc WithDefaults(c Config) Config {\n\tif c.Host == \"\" {\n\t\tc.Host = \"localhost\"\n\t}\n\tif c.Port == 0 {\n\t\tc.Port = 8080\n\t}\n\tif c.Workers == 0 {\n\t\tc.Workers = 4\n\t}\n\treturn c\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestWithDefaults(t *testing.T) {\n\tvar empty Config // 全部是零值\n\tgot := WithDefaults(empty)\n\twant := Config{Host: \"localhost\", Port: 8080, Workers: 4}\n\tif got != want {\n\t\tt.Fatalf(\"WithDefaults(Config{}) = %+v，期望 %+v\", got, want)\n\t}\n\n\tcustom := Config{Host: \"0.0.0.0\", Port: 9000, Debug: true, Workers: 16}\n\tif got := WithDefaults(custom); got != custom {\n\t\tt.Fatalf(\"已配置的字段被改了：%+v，期望 %+v\", got, custom)\n\t}\n\n\tpartial := Config{Port: 3000}\n\tgot = WithDefaults(partial)\n\twant = Config{Host: \"localhost\", Port: 3000, Workers: 4}\n\tif got != want {\n\t\tt.Fatalf(\"WithDefaults(%+v) = %+v，期望 %+v\", partial, got, want)\n\t}\n}\n\nfunc TestWithDefaultsDoesNotModifyCaller(t *testing.T) {\n\tc := Config{}\n\tWithDefaults(c)\n\tif c != (Config{}) {\n\t\tt.Fatalf(\"调用方的 Config 被修改了：%+v\", c)\n\t}\n}\n",
+          "explain": "**思路**\n\n`var empty Config` 声明出来的结构体，每个字段都是零值：`\"\"`、`0`、`false`。逐个字段和零值比较，是零值就填默认值。\n\n**代码讲解**\n\n1. `c Config` 是按值传入的**副本**，在函数里改 `c.Host` 不会影响调用方，所以第二个测试能通过。\n2. 结构体可以直接用 `==` 比较（所有字段都可比较时），测试里 `got != want` 就是这么用的。\n3. `%+v` 打印结构体时会带上字段名，调试很方便。\n\n**易错点**\n\n- 零值判断的局限：如果 `Port: 0` 是合法配置（比如“随机端口”），就没法和“没配置”区分，这时要用 `*int` 或者单独的 `PortSet bool`。\n\n**延伸**\n\nGo 1.24 给 JSON 标签加了 `omitzero`，序列化时按零值跳过字段，和这里的零值判断是同一个思路。",
+          "syntax": [
+            "struct"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-03",
+      "no": 3,
+      "title": "基本类型与类型转换",
+      "summary": "int / float64 / string / bool / byte / rune，以及 Go 为什么从不偷偷帮你转换类型。",
+      "body": "**常用的基本类型**\n\n| 类型 | 说明 |\n| --- | --- |\n| `int` | 整数，64 位系统上是 64 位，日常计数、下标都用它 |\n| `int64`、`int32`、`uint8` … | 指定位数的整数，和数据库、二进制协议对接时用 |\n| `float64` | 浮点数（`float32` 很少用） |\n| `string` | 不可变的字节序列，通常是 UTF-8 文本 |\n| `bool` | `true` / `false` |\n| `byte` | `uint8` 的别名，表示一个字节 |\n| `rune` | `int32` 的别名，表示一个 Unicode 码点（一个“字符”） |\n\nTS 里所有数字都是 `number`（双精度浮点）；Go 把整数和浮点数分得很清楚，`7 / 2` 是 `3`（整数除法），`7.0 / 2` 才是 `3.5`。\n\n**类型转换必须显式写**\n\nGo 不做隐式转换，哪怕 `int` 和 `int64` 之间也不行：\n\n```go\na := 10\nb := 2.5\n// c := a * b        // 编译错误：mismatched types int and float64\nc := float64(a) * b  // 25，写法是 T(x)\nn := int(3.9)        // 3，直接截断小数，不是四舍五入\n```\n\n**字符串和数字互转用 strconv，不要用 string(x)**\n\n```go\ns := strconv.Itoa(42)          // \"42\"\nn, err := strconv.Atoi(\"123\")  // 123, nil；\"abc\" 会返回错误\nf, err := strconv.ParseFloat(\"3.14\", 64)\nstring(65)                     // \"A\"！把 65 当成码点，不是 \"65\"\n```\n\n**字符串是字节，不是字符**\n\n```go\ns := \"Go语言\"\nlen(s)                          // 8：字节数（每个汉字在 UTF-8 里占 3 字节）\nutf8.RuneCountInString(s)       // 4：字符数\ns[2]                            // 232：第 3 个字节（byte），不是 \"语\"\n[]rune(s)[2]                    // '语'\nfor i, r := range s { ... }     // range 字符串按 rune 遍历，i 是字节下标\n```",
+      "compare": [
+        {
+          "note": "数字：TS 只有 `number`；Go 区分整数和浮点数，混用必须转换。",
+          "ts": "const a = 10;\nconst b = 2.5;\nconst c = a * b;        // 25\nconst d = 7 / 2;        // 3.5\nconst e = Math.trunc(7 / 2); // 3",
+          "go": "a := 10\nb := 2.5\nc := float64(a) * b // 25，必须显式转换\nd := 7 / 2          // 3：两个 int 相除是整数除法\ne := 7.0 / 2        // 3.5"
+        },
+        {
+          "note": "字符串转数字：TS 失败时得到 `NaN`；Go 返回一个 `error`，必须处理。",
+          "ts": "const n = Number(\"123\");  // 123\nconst bad = Number(\"abc\"); // NaN，不报错\nconst s = String(42);      // \"42\"",
+          "go": "n, err := strconv.Atoi(\"123\") // 123, nil\n_, err = strconv.Atoi(\"abc\")  // 0, 错误：invalid syntax\ns := strconv.Itoa(42)         // \"42\""
+        },
+        {
+          "note": "字符串长度：",
+          "ts": "\"Go语言\".length;          // 4：UTF-16 码元数（emoji 会算成 2）\n[...\"Go语言\"].length;     // 4：按码点",
+          "go": "len(\"Go语言\")                       // 8：UTF-8 字节数\nutf8.RuneCountInString(\"Go语言\")    // 4：码点数"
+        }
+      ],
+      "pitfalls": "- `string(65)` 得到 `\"A\"`，不是 `\"65\"`；数字转字符串用 `strconv.Itoa` 或 `fmt.Sprint`（`go vet` 会对 `string(int)` 报警告）。\n- `len(s)` 是字节数。截取中文字符串用 `s[:3]` 可能切到一个汉字中间，得到乱码；按字符处理先转 `[]rune`。\n- 整数除法会丢掉小数：算平均数要先转 `float64` 再除。\n- 整数溢出不会报错，会回绕：`int8(127) + 1` 是 `-128`。\n- `int(3.9)` 是 `3`，四舍五入要用 `math.Round`。",
+      "syntax": [
+        "type-conv",
+        "rune",
+        "string-bytes",
+        "strconv"
+      ],
+      "tasks": [
+        {
+          "id": "learn-03-1",
+          "title": "求平均数（注意整数除法）",
+          "desc": "实现 `Average(nums []int) float64`，返回平均值。\n\n- `Average([]int{1, 2})` 是 `1.5`（不是 `1`）\n- 空切片返回 `0`（不能除以 0）\n\n`[]int` 是整数切片，下一节之后会细讲；现在只需要知道 `len(nums)` 是元素个数，`for _, n := range nums` 可以遍历。",
+          "starter": "package main\n\nfunc Average(nums []int) float64 {\n\tsum := 0\n\tfor _, n := range nums {\n\t\tsum += n\n\t}\n\treturn float64(sum / len(nums)) // TODO：结果不对，还可能 panic\n}\n",
+          "solution": "package main\n\nfunc Average(nums []int) float64 {\n\tif len(nums) == 0 {\n\t\treturn 0\n\t}\n\tsum := 0\n\tfor _, n := range nums {\n\t\tsum += n\n\t}\n\treturn float64(sum) / float64(len(nums))\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestAverage(t *testing.T) {\n\tcases := []struct {\n\t\tin   []int\n\t\twant float64\n\t}{\n\t\t{[]int{1, 2}, 1.5},\n\t\t{[]int{1, 2, 3, 4}, 2.5},\n\t\t{[]int{10}, 10},\n\t\t{[]int{-3, 4}, 0.5},\n\t\t{[]int{}, 0},\n\t\t{nil, 0},\n\t}\n\tfor _, c := range cases {\n\t\tif got := Average(c.in); got != c.want {\n\t\t\tt.Errorf(\"Average(%v) = %v，期望 %v\", c.in, got, c.want)\n\t\t}\n\t}\n}\n",
+          "explain": "**思路**\n\n先判断空切片，再求和，最后**先把两个整数都转成 float64 再相除**。\n\n**代码讲解**\n\n1. `len(nums) == 0`：`nil` 切片的长度也是 0，一个判断同时覆盖了 `nil` 和空切片。\n2. `for _, n := range nums`：`range` 每次给出下标和元素，下标用不上就用 `_` 丢弃。\n3. `float64(sum) / float64(len(nums))`：起始代码里的 `float64(sum / len(nums))` 是先做整数除法再转换，`3 / 2` 已经变成 `1`，再转也回不来。\n\n**易错点**\n\n- 整数除以 0 会 panic（`integer divide by zero`），浮点数除以 0 则得到 `+Inf`。",
+          "syntax": [
+            "short-var",
+            "type-conv",
+            "range-slice"
+          ]
+        },
+        {
+          "id": "learn-03-2",
+          "title": "字节数与字符数",
+          "desc": "实现 `CountChars(s string) (bytes int, chars int)`，分别返回字符串的**字节数**和**字符（rune）数**：\n\n- `CountChars(\"hello\")` 返回 `5, 5`\n- `CountChars(\"Go语言\")` 返回 `8, 4`\n\n再实现 `FirstN(s string, n int) string`，返回前 `n` 个**字符**（不是字节），`n` 超过字符数时返回整个字符串：\n\n- `FirstN(\"你好世界\", 2)` 返回 `\"你好\"`",
+          "starter": "package main\n\nfunc CountChars(s string) (bytes int, chars int) {\n\treturn len(s), len(s) // TODO\n}\n\nfunc FirstN(s string, n int) string {\n\tif n \u003e= len(s) {\n\t\treturn s\n\t}\n\treturn s[:n] // TODO：按字节截取，中文会被切坏\n}\n",
+          "solution": "package main\n\nimport \"unicode/utf8\"\n\nfunc CountChars(s string) (bytes int, chars int) {\n\treturn len(s), utf8.RuneCountInString(s)\n}\n\nfunc FirstN(s string, n int) string {\n\tr := []rune(s)\n\tif n \u003e= len(r) {\n\t\treturn s\n\t}\n\treturn string(r[:n])\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestCountChars(t *testing.T) {\n\tcases := []struct {\n\t\tin           string\n\t\tbytes, chars int\n\t}{\n\t\t{\"hello\", 5, 5},\n\t\t{\"Go语言\", 8, 4},\n\t\t{\"\", 0, 0},\n\t\t{\"😀\", 4, 1},\n\t}\n\tfor _, c := range cases {\n\t\tb, r := CountChars(c.in)\n\t\tif b != c.bytes || r != c.chars {\n\t\t\tt.Errorf(\"CountChars(%q) = %d, %d，期望 %d, %d\", c.in, b, r, c.bytes, c.chars)\n\t\t}\n\t}\n}\n\nfunc TestFirstN(t *testing.T) {\n\tcases := []struct {\n\t\tin   string\n\t\tn    int\n\t\twant string\n\t}{\n\t\t{\"你好世界\", 2, \"你好\"},\n\t\t{\"hello\", 3, \"hel\"},\n\t\t{\"Go语言\", 3, \"Go语\"},\n\t\t{\"短\", 10, \"短\"},\n\t\t{\"abc\", 0, \"\"},\n\t}\n\tfor _, c := range cases {\n\t\tif got := FirstN(c.in, c.n); got != c.want {\n\t\t\tt.Errorf(\"FirstN(%q, %d) = %q，期望 %q\", c.in, c.n, got, c.want)\n\t\t}\n\t}\n}\n",
+          "explain": "**思路**\n\n`len` 数的是字节；按字符计数用 `utf8.RuneCountInString`，按字符截取先转成 `[]rune`。\n\n**代码讲解**\n\n1. `(bytes int, chars int)` 是命名返回值，主要起文档作用，这里直接 `return a, b` 即可。\n2. `[]rune(s)` 把字符串解码成码点切片，每个元素是一个字符；`string(r[:n])` 再编码回 UTF-8 字符串。\n3. 判断 `n \u003e= len(r)` 是为了避免切片越界 panic。\n\n**易错点**\n\n- `s[:n]` 是按字节截取：`\"你好世界\"[:2]` 只截到“你”的前两个字节，打印出来是乱码。\n- `[]rune(s)` 会分配新内存，对很长的字符串反复转换有成本；只需要遍历时用 `for _, r := range s`。",
+          "syntax": [
+            "short-var",
+            "multi-return",
+            "named-return",
+            "slice-expr",
+            "string-bytes",
+            "strings"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-04",
+      "no": 4,
+      "title": "常量与 iota",
+      "summary": "const 的编译期常量、无类型常量，以及用 iota 写枚举的惯用法。",
+      "body": "**const：编译期就确定的值**\n\n```go\nconst Pi = 3.14159\nconst AppName = \"learn-go\"\nconst (\n\tMaxRetries = 3\n\tTimeout    = 5 * time.Second // 常量表达式也可以\n)\n```\n\n常量只能是数字、字符串、布尔这类编译期能算出来的值；切片、map、结构体不能做常量（用 `var`）。\n\n**无类型常量**\n\n`const Big = 100` 没写类型，它是“无类型常量”，用到哪里就自动适配成哪里需要的类型：\n\n```go\nconst N = 100\nvar a int64 = N    // OK\nvar b float64 = N  // OK\nx := 10\n// var c float64 = x // 编译错误：变量 x 已经是 int 了\n```\n\n**iota：给枚举自动编号**\n\nGo 没有 `enum` 关键字，惯用法是 “自定义类型 + const 块 + iota”：\n\n```go\ntype Status int\n\nconst (\n\tStatusPending Status = iota // 0\n\tStatusActive                // 1：省略的行重复上一行的表达式，iota 自增\n\tStatusBanned                // 2\n)\n```\n\n`iota` 在每个 `const (...)` 块里从 0 开始，每一行加 1。它可以参与表达式：\n\n```go\nconst (\n\t_  = iota             // 0 丢弃\n\tKB = 1 \u003c\u003c (10 * iota) // 1 \u003c\u003c 10 = 1024\n\tMB                    // 1 \u003c\u003c 20\n\tGB                    // 1 \u003c\u003c 30\n)\n```\n\n需要从 1 开始（避免零值被误认为一个合法状态）时，可以写 `StatusPending Status = iota + 1`，或者让 0 表示 `StatusUnknown`。",
+      "compare": [
+        {
+          "note": "枚举：TS 用 `enum` 或字面量联合类型；Go 用自定义类型 + iota 常量。",
+          "ts": "enum Status {\n  Pending, // 0\n  Active,  // 1\n  Banned,  // 2\n}\n// 或者更常见的字面量联合：\ntype Role = \"admin\" | \"user\";",
+          "go": "type Status int\n\nconst (\n\tStatusPending Status = iota // 0\n\tStatusActive                // 1\n\tStatusBanned                // 2\n)\n\ntype Role string\n\nconst (\n\tRoleAdmin Role = \"admin\"\n\tRoleUser  Role = \"user\"\n)"
+        },
+        {
+          "note": "TS 的字面量联合会在编译期拒绝 `\"guest\"`；Go 的 `Role(\"guest\")` 能通过编译，取值范围要自己在运行时校验。",
+          "ts": "const role: Role = \"guest\"; // 编译错误",
+          "go": "var role Role = \"guest\" // 能编译，Role 只是 string 的一个新名字\n_ = role"
+        }
+      ],
+      "pitfalls": "- `iota` 是按**行**计数的，同一行写多个常量时它们拿到同一个 `iota`。\n- 中间插入一个新常量会让后面所有值都变，所以存进数据库、写进接口协议的枚举值，最好显式写数字或者用字符串枚举。\n- 枚举的零值是第一个常量；如果“没设置”和第一个状态不能区分，就让 0 表示 Unknown。\n- `const` 不能用函数调用的结果初始化（`const t = time.Now()` 编译失败）。",
+      "syntax": [
+        "const-iota",
+        "type-def"
+      ],
+      "tasks": [
+        {
+          "id": "learn-04-1",
+          "title": "用 iota 定义容量单位",
+          "desc": "完成下面的常量块，让 `KB`、`MB`、`GB` 分别等于 1024、1024²、1024³（要求用 `iota`，不要手写数字）：\n\n```go\ntype ByteSize int64\n\nconst (\n\t_  = iota\n\tKB ByteSize = ...\n\tMB\n\tGB\n)\n```\n\n再实现 `HumanSize(n ByteSize) string`：\n\n- `n \u003e= GB` 时返回 `\"%.1fGB\"` 格式，例如 `1.5GB`\n- 否则 `n \u003e= MB` 时返回 `\"%.1fMB\"`\n- 否则 `n \u003e= KB` 时返回 `\"%.1fKB\"`\n- 否则返回 `\"%dB\"`，例如 `512B`",
+          "starter": "package main\n\nimport \"fmt\"\n\ntype ByteSize int64\n\nconst (\n\t_           = iota\n\tKB ByteSize = 0 // TODO：用 iota\n\tMB ByteSize = 0\n\tGB ByteSize = 0\n)\n\nfunc HumanSize(n ByteSize) string {\n\treturn fmt.Sprintf(\"%dB\", n)\n}\n",
+          "solution": "package main\n\nimport \"fmt\"\n\ntype ByteSize int64\n\nconst (\n\t_           = iota\n\tKB ByteSize = 1 \u003c\u003c (10 * iota)\n\tMB\n\tGB\n)\n\nfunc HumanSize(n ByteSize) string {\n\tswitch {\n\tcase n \u003e= GB:\n\t\treturn fmt.Sprintf(\"%.1fGB\", float64(n)/float64(GB))\n\tcase n \u003e= MB:\n\t\treturn fmt.Sprintf(\"%.1fMB\", float64(n)/float64(MB))\n\tcase n \u003e= KB:\n\t\treturn fmt.Sprintf(\"%.1fKB\", float64(n)/float64(KB))\n\t}\n\treturn fmt.Sprintf(\"%dB\", n)\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestUnits(t *testing.T) {\n\tif KB != 1024 || MB != 1024*1024 || GB != 1024*1024*1024 {\n\t\tt.Fatalf(\"KB=%d MB=%d GB=%d，期望 1024 1048576 1073741824\", KB, MB, GB)\n\t}\n}\n\nfunc TestHumanSize(t *testing.T) {\n\tcases := []struct {\n\t\tin   ByteSize\n\t\twant string\n\t}{\n\t\t{512, \"512B\"},\n\t\t{0, \"0B\"},\n\t\t{1024, \"1.0KB\"},\n\t\t{1536, \"1.5KB\"},\n\t\t{5 * 1024 * 1024, \"5.0MB\"},\n\t\t{3 * 1024 * 1024 * 1024 / 2, \"1.5GB\"},\n\t}\n\tfor _, c := range cases {\n\t\tif got := HumanSize(c.in); got != c.want {\n\t\t\tt.Errorf(\"HumanSize(%d) = %q，期望 %q\", int64(c.in), got, c.want)\n\t\t}\n\t}\n}\n",
+          "explain": "**思路**\n\n`iota` 在第二行等于 1，`1 \u003c\u003c (10 * iota)` 就是 `1 \u003c\u003c 10`；后面两行省略表达式，自动重复上一行，`iota` 变成 2、3。\n\n**代码讲解**\n\n1. `_ = iota` 占掉 0 这一行，让 `KB` 拿到 `iota == 1`。\n2. `KB ByteSize = ...` 给常量指定了类型 `ByteSize`，`MB`、`GB` 沿用同样的类型和表达式。\n3. `switch { case 条件: }` 是没有比较对象的 switch，相当于一串 `if-else if`，第 5 课会细讲。\n4. `float64(n)/float64(GB)`：要保留一位小数，必须转成浮点数再除。\n\n**易错点**\n\n- `1 \u003c\u003c 10 * iota` 不加括号会先算 `1 \u003c\u003c 10` 再乘 `iota`，结果完全不同。",
+          "syntax": [
+            "const-iota",
+            "type-def",
+            "type-conv",
+            "bits",
+            "switch-true",
+            "fmt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-05",
+      "no": 5,
+      "title": "流程控制：if、for、switch",
+      "summary": "Go 只有一种循环 for，if 可以带初始化语句，switch 默认不会贯穿到下一个分支。",
+      "body": "**if：条件不加括号，花括号不能省**\n\n```go\nif score \u003e= 60 {\n\tfmt.Println(\"及格\")\n} else if score \u003e= 50 {\n\tfmt.Println(\"补考\")\n} else {\n\tfmt.Println(\"不及格\")\n}\n```\n\nif 还可以先执行一条**初始化语句**，用分号隔开。里面声明的变量只在这个 if / else 里有效，这是 Go 处理错误的经典写法：\n\n```go\nif n, err := strconv.Atoi(s); err != nil {\n\tfmt.Println(\"不是数字：\", err)\n} else {\n\tfmt.Println(\"数字是\", n)\n}\n```\n\n**for：Go 唯一的循环关键字**\n\n```go\nfor i := 0; i \u003c 5; i++ { }       // 1. 经典三段式\nfor n \u003c 100 { n *= 2 }           // 2. 只写条件：相当于 while\nfor { break }                    // 3. 什么都不写：无限循环，靠 break / return 退出\nfor i, v := range []string{\"a\", \"b\"} { } // 4. range 遍历切片、map、字符串、channel\nfor i := range 5 { }             // 5. Go 1.22+：遍历 0..4\n```\n\n`break` 跳出循环，`continue` 进入下一轮。Go 1.22 起，每一轮循环的 `i`、`v` 都是**新的变量**，在闭包里捕获它们不会再出现“全都是最后一个值”的老问题（需要 go.mod 里 `go 1.22` 以上）。\n\n**switch：默认自动 break**\n\n```go\nswitch method {\ncase \"GET\", \"HEAD\":          // 一个 case 可以列多个值\n\tfmt.Println(\"只读\")\ncase \"POST\":\n\tfmt.Println(\"创建\")\ndefault:\n\tfmt.Println(\"其他\")\n}\n```\n\n每个 case 执行完就结束，**不会**落到下一个 case，所以不用写 `break`。真需要贯穿时显式写 `fallthrough`（很少用）。\n\n不写比较对象的 `switch` 相当于一串 `if-else if`，条件多的时候更清晰：\n\n```go\nswitch {\ncase score \u003e= 90:\n\tgrade = \"A\"\ncase score \u003e= 60:\n\tgrade = \"B\"\ndefault:\n\tgrade = \"C\"\n}\n```",
+      "compare": [
+        {
+          "note": "循环：TS 有 `for`、`while`、`do...while`、`for...of`、`for...in`；Go 全部用 `for`。",
+          "ts": "for (let i = 0; i \u003c 3; i++) {}\nwhile (n \u003c 100) n *= 2;\nfor (;;) { break; }\nfor (const v of [\"a\", \"b\"]) {}\n[\"a\", \"b\"].forEach((v, i) =\u003e {});",
+          "go": "for i := 0; i \u003c 3; i++ {}\nfor n \u003c 100 { n *= 2 }\nfor { break }\nfor _, v := range []string{\"a\", \"b\"} {}\nfor i, v := range []string{\"a\", \"b\"} {} // 没有 forEach，直接 range"
+        },
+        {
+          "note": "switch：TS 忘写 `break` 会贯穿到下一个分支；Go 默认不贯穿。",
+          "ts": "switch (method) {\n  case \"GET\":\n  case \"HEAD\":\n    readOnly();\n    break; // 忘了就会继续执行下一个 case\n  default:\n    other();\n}",
+          "go": "switch method {\ncase \"GET\", \"HEAD\":\n\treadOnly() // 执行完自动结束\ndefault:\n\tother()\n}"
+        },
+        {
+          "note": "if 的条件必须是 `bool`：TS 里 `if (str)`、`if (arr.length)` 这类“真值判断”在 Go 里都不能编译。",
+          "ts": "if (name) {}          // 空字符串为假\nif (list.length) {}",
+          "go": "if name != \"\" {}      // 必须写成明确的布尔表达式\nif len(list) \u003e 0 {}"
+        }
+      ],
+      "pitfalls": "- 没有 `while` 和三元运算符 `a ? b : c`，用 `for 条件 {}` 和 if-else 代替。\n- `i++` 是语句不是表达式：`x := i++`、`arr[i++]` 都不能编译，也没有 `++i`。\n- 在 `switch` 或 `select` 里写 `break` 只会跳出 switch，不会跳出外层 for；要跳出循环用带标签的 `break Loop`。\n- `for i, v := range s` 里的 `v` 是元素的**副本**，修改 `v` 不会改到切片里的元素（第 10 课细讲）。\n- if 初始化语句里 `:=` 声明的变量出了 if 就不能用了；后面还要用就先在外面声明。",
+      "syntax": [
+        "if-init",
+        "for-classic",
+        "for-while",
+        "for-ever",
+        "range-int",
+        "switch-tag",
+        "switch-true"
+      ],
+      "tasks": [
+        {
+          "id": "learn-05-1",
+          "title": "FizzBuzz",
+          "desc": "实现 `FizzBuzz(n int) []string`，返回 1 到 n 每个数对应的字符串：\n\n- 同时是 3 和 5 的倍数：`\"FizzBuzz\"`\n- 3 的倍数：`\"Fizz\"`\n- 5 的倍数：`\"Buzz\"`\n- 其他：数字本身，例如 `\"7\"`\n\n`FizzBuzz(5)` 返回 `[\"1\" \"2\" \"Fizz\" \"4\" \"Buzz\"]`。\n\n提示：用 `out = append(out, x)` 往切片末尾追加元素（第 7 课细讲），数字转字符串用 `strconv.Itoa`。",
+          "starter": "package main\n\nfunc FizzBuzz(n int) []string {\n\tout := make([]string, 0, n)\n\treturn out\n}\n",
+          "solution": "package main\n\nimport \"strconv\"\n\nfunc FizzBuzz(n int) []string {\n\tout := make([]string, 0, n)\n\tfor i := 1; i \u003c= n; i++ {\n\t\tswitch {\n\t\tcase i%15 == 0:\n\t\t\tout = append(out, \"FizzBuzz\")\n\t\tcase i%3 == 0:\n\t\t\tout = append(out, \"Fizz\")\n\t\tcase i%5 == 0:\n\t\t\tout = append(out, \"Buzz\")\n\t\tdefault:\n\t\t\tout = append(out, strconv.Itoa(i))\n\t\t}\n\t}\n\treturn out\n}\n",
+          "test": "package main\n\nimport (\n\t\"slices\"\n\t\"testing\"\n)\n\nfunc TestFizzBuzz(t *testing.T) {\n\twant := []string{\"1\", \"2\", \"Fizz\", \"4\", \"Buzz\", \"Fizz\", \"7\", \"8\", \"Fizz\", \"Buzz\", \"11\", \"Fizz\", \"13\", \"14\", \"FizzBuzz\"}\n\tif got := FizzBuzz(15); !slices.Equal(got, want) {\n\t\tt.Fatalf(\"FizzBuzz(15) = %q\\n期望 %q\", got, want)\n\t}\n\tif got := FizzBuzz(0); len(got) != 0 {\n\t\tt.Fatalf(\"FizzBuzz(0) 应该返回空切片，得到 %q\", got)\n\t}\n}\n",
+          "explain": "**思路**\n\n三段式 for 从 1 数到 n，用无条件 switch 按“先判断 15 的倍数”的顺序分类。\n\n**代码讲解**\n\n1. `make([]string, 0, n)`：创建长度 0、容量 n 的切片，后面 append 时不需要反复扩容。\n2. `for i := 1; i \u003c= n; i++`：和 TS 的 for 一样，只是没有括号、`i` 用 `:=` 声明。\n3. `switch { case i%15 == 0: ... }`：从上往下找第一个为 true 的 case，执行完自动结束，不需要 break。\n4. `strconv.Itoa(i)` 把 int 转成十进制字符串；写成 `string(i)` 会得到码点对应的字符。\n\n**易错点**\n\n- 把 `i%3 == 0` 放在最前面，15 就会输出 `Fizz`：分支顺序很重要。",
+          "syntax": [
+            "short-var",
+            "for-classic",
+            "switch-true",
+            "slice-make",
+            "append",
+            "strconv"
+          ]
+        },
+        {
+          "id": "learn-05-2",
+          "title": "用 for 当 while：数字反转",
+          "desc": "实现 `Reverse(n int) int`，把一个非负整数的数字顺序反转：`Reverse(1230)` 返回 `321`，`Reverse(0)` 返回 `0`。\n\n要求用“只写条件”的 for 循环（相当于 while），每次用 `n % 10` 取最后一位、`n /= 10` 去掉最后一位。",
+          "starter": "package main\n\nfunc Reverse(n int) int {\n\tr := 0\n\treturn r\n}\n",
+          "solution": "package main\n\nfunc Reverse(n int) int {\n\tr := 0\n\tfor n \u003e 0 {\n\t\tr = r*10 + n%10\n\t\tn /= 10\n\t}\n\treturn r\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestReverse(t *testing.T) {\n\tcases := map[int]int{0: 0, 7: 7, 1230: 321, 12345: 54321, 100: 1, 908: 809}\n\tfor in, want := range cases {\n\t\tif got := Reverse(in); got != want {\n\t\t\tt.Errorf(\"Reverse(%d) = %d，期望 %d\", in, got, want)\n\t\t}\n\t}\n}\n",
+          "explain": "**思路**\n\n不断取出最后一位拼到结果末尾，直到 n 变成 0。\n\n**代码讲解**\n\n1. `for n \u003e 0 { ... }`：只有条件的 for 就是 while 循环。\n2. `n%10` 取个位，`n /= 10` 是整数除法，正好去掉个位。\n3. `n` 是参数的副本，在函数里修改不会影响调用方。\n\n**易错点**\n\n- 用浮点数做除法会得到小数，这里必须是整数除法。",
+          "syntax": [
+            "short-var",
+            "for-while"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-06",
+      "no": 6,
+      "title": "函数、多返回值与 error",
+      "summary": "函数签名的写法、多返回值、把错误当作普通返回值来处理，以及函数是一等值和闭包。",
+      "body": "**函数签名**\n\n```go\nfunc add(a int, b int) int { return a + b }\nfunc add2(a, b int) int { return a + b } // 相邻同类型参数可以合并\nfunc divmod(a, b int) (int, int) {       // 多个返回值用括号\n\treturn a / b, a % b\n}\n\nq, r := divmod(7, 2) // 3 1\n_, r = divmod(9, 4)  // 不要的返回值用 _ 接住\n```\n\n**错误就是一个返回值**\n\nGo 没有 `try/catch`。可能失败的函数把 `error` 作为**最后一个返回值**，调用方立刻检查：\n\n```go\nfunc parseAge(s string) (int, error) {\n\tn, err := strconv.Atoi(s)\n\tif err != nil {\n\t\treturn 0, fmt.Errorf(\"年龄不是数字：%q\", s)\n\t}\n\tif n \u003c 0 || n \u003e 150 {\n\t\treturn 0, errors.New(\"年龄超出范围\")\n\t}\n\treturn n, nil // nil 表示没有错误\n}\n\nage, err := parseAge(\"abc\")\nif err != nil {\n\tlog.Println(err) // 处理错误：返回、记录、或者换个默认值\n\treturn\n}\nfmt.Println(age)\n```\n\n`if err != nil { return ... }` 会在 Go 代码里反复出现，这是刻意的设计：每个可能失败的地方都看得见。出错时其他返回值一般给零值，调用方不应该再使用它们。\n\n**可变参数**\n\n```go\nfunc sum(nums ...int) int { // nums 在函数里是 []int\n\ttotal := 0\n\tfor _, n := range nums {\n\t\ttotal += n\n\t}\n\treturn total\n}\nsum(1, 2, 3)\nxs := []int{4, 5}\nsum(xs...) // 把切片展开传进去，类似 TS 的 ...xs\n```\n\n**函数是一等值，可以形成闭包**\n\n```go\ndouble := func(x int) int { return x * 2 } // 匿名函数赋给变量\napply := func(f func(int) int, v int) int { return f(v) }\napply(double, 3) // 6\n\nfunc counter() func() int {\n\tn := 0\n\treturn func() int { n++; return n } // 捕获外层变量 n\n}\n```\n\nGo 没有箭头函数，也没有默认参数和函数重载；需要可选参数时常用结构体参数或“函数选项”模式。",
+      "compare": [
+        {
+          "note": "可能失败的函数：TS 通常抛异常；Go 返回 `(值, error)`。",
+          "ts": "function parseAge(s: string): number {\n  const n = Number(s);\n  if (Number.isNaN(n)) throw new Error(`not a number: ${s}`);\n  return n;\n}\n\ntry {\n  const age = parseAge(\"abc\");\n} catch (e) {\n  console.error(e);\n}",
+          "go": "func parseAge(s string) (int, error) {\n\tn, err := strconv.Atoi(s)\n\tif err != nil {\n\t\treturn 0, fmt.Errorf(\"not a number: %q\", s)\n\t}\n\treturn n, nil\n}\n\nage, err := parseAge(\"abc\")\nif err != nil {\n\tlog.Println(err)\n}"
+        },
+        {
+          "note": "闭包和高阶函数：语法更啰嗦（类型都要写全），概念完全一样。",
+          "ts": "const makeCounter = () =\u003e {\n  let n = 0;\n  return () =\u003e ++n;\n};\nconst apply = (f: (x: number) =\u003e number, v: number) =\u003e f(v);",
+          "go": "makeCounter := func() func() int {\n\tn := 0\n\treturn func() int { n++; return n }\n}\napply := func(f func(int) int, v int) int { return f(v) }"
+        }
+      ],
+      "pitfalls": "- 忘记检查 `err`，直接使用返回值，是 Go 新手最常见的 bug；`go vet` 和 `errcheck` 类工具能帮你发现一部分。\n- 错误信息惯例：小写开头、不加句号，因为它常被拼接到别的错误里，例如 `open config: permission denied`。\n- 返回 `nil, err` 时调用方不能再用第一个值；反过来，返回了非 nil 的错误就不要再返回“看起来能用”的值。\n- `panic` 不是 Go 的常规错误处理手段，只用于程序本身的 bug（之前讲过 panic / recover）。\n- 有命名返回值时，裸 `return` 会返回当前的命名变量，函数一长就很难读，尽量少用。",
+      "syntax": [
+        "multi-return",
+        "named-return",
+        "func-value",
+        "closure",
+        "variadic",
+        "error-basic"
+      ],
+      "tasks": [
+        {
+          "id": "learn-06-1",
+          "title": "解析端口号",
+          "desc": "实现 `ParsePort(s string) (int, error)`：\n\n- `s` 必须是十进制整数，否则返回错误；\n- 端口必须在 `1`～`65535` 之间，否则返回错误；\n- 成功时返回端口号和 `nil`；失败时第一个返回值是 `0`。\n\n例如 `ParsePort(\"8080\")` 返回 `8080, nil`；`ParsePort(\"http\")`、`ParsePort(\"0\")`、`ParsePort(\"70000\")` 都返回错误。",
+          "starter": "package main\n\nimport \"strconv\"\n\nfunc ParsePort(s string) (int, error) {\n\tn, _ := strconv.Atoi(s) // TODO：错误被丢掉了，也没有检查范围\n\treturn n, nil\n}\n",
+          "solution": "package main\n\nimport (\n\t\"fmt\"\n\t\"strconv\"\n)\n\nfunc ParsePort(s string) (int, error) {\n\tn, err := strconv.Atoi(s)\n\tif err != nil {\n\t\treturn 0, fmt.Errorf(\"端口不是数字：%q\", s)\n\t}\n\tif n \u003c 1 || n \u003e 65535 {\n\t\treturn 0, fmt.Errorf(\"端口超出范围：%d\", n)\n\t}\n\treturn n, nil\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestParsePortOK(t *testing.T) {\n\tfor in, want := range map[string]int{\"8080\": 8080, \"1\": 1, \"65535\": 65535, \"443\": 443} {\n\t\tgot, err := ParsePort(in)\n\t\tif err != nil || got != want {\n\t\t\tt.Errorf(\"ParsePort(%q) = %d, %v，期望 %d, nil\", in, got, err, want)\n\t\t}\n\t}\n}\n\nfunc TestParsePortError(t *testing.T) {\n\tfor _, in := range []string{\"\", \"http\", \"0\", \"-1\", \"65536\", \"70000\", \"80a\"} {\n\t\tgot, err := ParsePort(in)\n\t\tif err == nil {\n\t\t\tt.Errorf(\"ParsePort(%q) 应该返回错误，得到 %d, nil\", in, got)\n\t\t} else if got != 0 {\n\t\t\tt.Errorf(\"ParsePort(%q) 出错时第一个返回值应该是 0，得到 %d\", in, got)\n\t\t}\n\t}\n}\n",
+          "explain": "**思路**\n\n先用 `strconv.Atoi` 转数字，转失败立刻返回；再检查范围；都通过才返回 `n, nil`。\n\n**代码讲解**\n\n1. `n, err := strconv.Atoi(s)`：标准库的函数同样是 `(值, error)` 的形式。\n2. `if err != nil { return 0, ... }`：出错时尽早返回（early return），正常流程不需要嵌套在 else 里。\n3. `fmt.Errorf` 像 `Sprintf` 一样格式化，但返回一个 `error`。\n4. 最后 `return n, nil`：`nil` 表示没有错误。\n\n**易错点**\n\n- 起始代码用 `_` 丢掉了错误，`\"http\"` 会被当成端口 0 返回且没有任何提示，这类 bug 在线上很难查。",
+          "syntax": [
+            "short-var",
+            "multi-return",
+            "strconv",
+            "error-basic",
+            "fmt"
+          ]
+        },
+        {
+          "id": "learn-06-2",
+          "title": "闭包：计数器与可变参数",
+          "desc": "1. 实现 `NewCounter() func() int`：返回一个函数，每调用一次返回值加 1（第一次返回 1）。不同的计数器互不影响。\n2. 实现 `Max(first int, rest ...int) int`：返回所有参数中的最大值。至少要传一个参数，所以第一个参数单独写。",
+          "starter": "package main\n\nfunc NewCounter() func() int {\n\treturn func() int { return 0 } // TODO\n}\n\nfunc Max(first int, rest ...int) int {\n\tm := first\n\treturn m\n}\n",
+          "solution": "package main\n\nfunc NewCounter() func() int {\n\tn := 0\n\treturn func() int {\n\t\tn++\n\t\treturn n\n\t}\n}\n\nfunc Max(first int, rest ...int) int {\n\tm := first\n\tfor _, v := range rest {\n\t\tif v \u003e m {\n\t\t\tm = v\n\t\t}\n\t}\n\treturn m\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestNewCounter(t *testing.T) {\n\ta, b := NewCounter(), NewCounter()\n\tfor i := 1; i \u003c= 3; i++ {\n\t\tif got := a(); got != i {\n\t\t\tt.Fatalf(\"计数器 a 第 %d 次调用返回 %d，期望 %d\", i, got, i)\n\t\t}\n\t}\n\tif got := b(); got != 1 {\n\t\tt.Fatalf(\"计数器 b 第一次调用返回 %d，期望 1（两个计数器应该互不影响）\", got)\n\t}\n}\n\nfunc TestMax(t *testing.T) {\n\tif got := Max(3); got != 3 {\n\t\tt.Errorf(\"Max(3) = %d，期望 3\", got)\n\t}\n\tif got := Max(1, 9, 4); got != 9 {\n\t\tt.Errorf(\"Max(1, 9, 4) = %d，期望 9\", got)\n\t}\n\tnums := []int{-5, -2, -8}\n\tif got := Max(-10, nums...); got != -2 {\n\t\tt.Errorf(\"Max(-10, -5, -2, -8) = %d，期望 -2\", got)\n\t}\n}\n",
+          "explain": "**思路**\n\n计数器：在外层函数里声明 `n`，返回的匿名函数捕获它；每次调用 `NewCounter` 都会创建新的 `n`。\n\n**代码讲解**\n\n1. 返回类型 `func() int` 本身就是一个函数类型。\n2. 匿名函数引用了外层的 `n`，`n` 会一直活着（逃逸到堆上），这就是闭包。\n3. `rest ...int` 在函数内是 `[]int`；调用时 `Max(-10, nums...)` 把切片展开传入。\n4. Go 1.21 起也有内置的 `max(a, b, ...)`，但它不接受展开的切片。\n\n**易错点**\n\n- 把 `n := 0` 写在返回的匿名函数里面，每次调用都会重置成 0。",
+          "syntax": [
+            "short-var",
+            "range-slice",
+            "func-value",
+            "closure",
+            "variadic"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-07",
+      "no": 7,
+      "title": "数组与切片：len、cap、append",
+      "summary": "定长数组和动态切片的区别，切片“共享底层数组”的特性，以及 append 为什么必须接住返回值。",
+      "body": "**数组：长度是类型的一部分，很少直接用**\n\n```go\nvar a [3]int            // [0 0 0]，长度固定为 3\nb := [3]int{1, 2, 3}\nc := b                  // 数组是值类型：c 是完整的拷贝\nc[0] = 100              // b 不受影响\n```\n\n`[3]int` 和 `[4]int` 是两种不同的类型。日常代码几乎都用切片。\n\n**切片：Go 里的“动态数组”**\n\n切片本身是一个很小的结构体：**指向底层数组的指针 + 长度 len + 容量 cap**。\n\n```go\ns := []int{1, 2, 3}          // 字面量\ns2 := make([]int, 3)         // 长度 3，元素都是零值：[0 0 0]\ns3 := make([]int, 0, 10)     // 长度 0、容量 10：准备 append 的空切片\nvar s4 []int                 // nil 切片：len 0，可以直接 append、range\n\ns = append(s, 4, 5)          // 追加元素，必须用返回值覆盖原变量\nfmt.Println(len(s), cap(s))  // 5 6（容量增长策略由运行时决定）\n```\n\n**切片表达式 s[i:j]：共享同一块内存**\n\n```go\nnums := []int{0, 1, 2, 3, 4}\npart := nums[1:3]  // [1 2]，包含 i 不包含 j\npart[0] = 100      // nums 也变成 [0 100 2 3 4]！\n```\n\n`nums[1:3]` 不复制数据，只是新建了一个“窗口”。需要独立的副本时：\n\n```go\ncp := make([]int, len(part))\ncopy(cp, part)              // 或者 cp := slices.Clone(part)（Go 1.21+）\n```\n\n**append 的规则**\n\n- 容量够：直接写进原底层数组，返回的切片和原切片共享内存。\n- 容量不够：分配一个更大的新数组，把旧数据拷过去，返回的切片指向新数组。\n\n所以永远写 `s = append(s, x)`。函数里 append 了参数切片，调用方是看不到长度变化的，要把新切片返回出去。\n\n**slices 包（Go 1.21+）**\n\n`slices.Contains`、`slices.Index`、`slices.Sort`、`slices.Reverse`、`slices.Equal`、`slices.Clone`…… 覆盖了 JS 数组方法的大部分常见需求。Go 没有内置 `map/filter/reduce` 方法，用 for 循环写，或者等学完泛型自己写一个。",
+      "compare": [
+        {
+          "note": "基本操作：",
+          "ts": "const s: number[] = [1, 2, 3];\ns.push(4);                 // 原地修改\nconst part = s.slice(1, 3); // 复制出新数组\npart[0] = 100;             // s 不受影响\nconst has = s.includes(2);\nconst evens = s.filter((n) =\u003e n % 2 === 0);",
+          "go": "s := []int{1, 2, 3}\ns = append(s, 4)       // 返回新切片，要接住\npart := s[1:3]         // 不复制！和 s 共享内存\npart[0] = 100          // s[1] 也变成 100\nhas := slices.Contains(s, 2)\nvar evens []int\nfor _, n := range s {\n\tif n%2 == 0 {\n\t\tevens = append(evens, n)\n\t}\n}"
+        },
+        {
+          "note": "越界：TS 读越界得到 `undefined`；Go 直接 panic。",
+          "ts": "const arr = [1, 2, 3];\narr[10];       // undefined\narr.at(-1);    // 3",
+          "go": "arr := []int{1, 2, 3}\n// arr[10]          // panic: index out of range [10] with length 3\nlast := arr[len(arr)-1] // 3，Go 没有负数下标\n_ = last"
+        }
+      ],
+      "pitfalls": "- `append(s, x)` 不接住返回值，元素等于没加（编译器会报 `value computed is not used`）。\n- `s[i:j]` 和原切片共享内存：修改子切片、或者对子切片 append（容量还够时），都可能改到原切片的数据。\n- 下标越界、`s[len(s)]` 都会 panic，读取前先检查长度。\n- `nil` 切片和空切片 `[]int{}` 用起来几乎一样（len 都是 0），但编码成 JSON 时分别是 `null` 和 `[]`；API 返回列表时想要 `[]` 就初始化成空切片。\n- 切片不能用 `==` 比较（只能和 `nil` 比），比较内容用 `slices.Equal`。",
+      "syntax": [
+        "array",
+        "slice-make",
+        "slice-expr",
+        "append",
+        "copy",
+        "range-slice"
+      ],
+      "tasks": [
+        {
+          "id": "learn-07-1",
+          "title": "Filter：按条件筛选",
+          "desc": "实现 `Filter(nums []int, keep func(int) bool) []int`，返回 `keep` 返回 true 的元素组成的**新切片**，保持原来的顺序。\n\n- 不能修改传入的 `nums`；\n- 没有符合条件的元素时返回长度为 0 的切片（`nil` 或空切片都可以）。\n\n例如 `Filter([]int{1, 2, 3, 4}, func(n int) bool { return n%2 == 0 })` 返回 `[2 4]`。",
+          "starter": "package main\n\nfunc Filter(nums []int, keep func(int) bool) []int {\n\tvar out []int\n\treturn out\n}\n",
+          "solution": "package main\n\nfunc Filter(nums []int, keep func(int) bool) []int {\n\tvar out []int\n\tfor _, n := range nums {\n\t\tif keep(n) {\n\t\t\tout = append(out, n)\n\t\t}\n\t}\n\treturn out\n}\n",
+          "test": "package main\n\nimport (\n\t\"slices\"\n\t\"testing\"\n)\n\nfunc TestFilter(t *testing.T) {\n\tnums := []int{1, 2, 3, 4, 5, 6}\n\teven := func(n int) bool { return n%2 == 0 }\n\tif got := Filter(nums, even); !slices.Equal(got, []int{2, 4, 6}) {\n\t\tt.Fatalf(\"筛选偶数得到 %v，期望 [2 4 6]\", got)\n\t}\n\tbig := func(n int) bool { return n \u003e 4 }\n\tif got := Filter(nums, big); !slices.Equal(got, []int{5, 6}) {\n\t\tt.Fatalf(\"筛选 \u003e4 得到 %v，期望 [5 6]\", got)\n\t}\n\tif got := Filter(nums, func(int) bool { return false }); len(got) != 0 {\n\t\tt.Fatalf(\"没有符合条件的元素时应该返回空切片，得到 %v\", got)\n\t}\n\tif !slices.Equal(nums, []int{1, 2, 3, 4, 5, 6}) {\n\t\tt.Fatalf(\"传入的切片被修改了：%v\", nums)\n\t}\n}\n",
+          "explain": "**思路**\n\n从一个 `nil` 切片开始，遍历原切片，符合条件就 append 到结果里。\n\n**代码讲解**\n\n1. `keep func(int) bool`：参数本身是一个函数，调用方可以传匿名函数，和 TS 的回调一样。\n2. `var out []int`：nil 切片可以直接 append，第一次 append 时才分配内存。\n3. `out = append(out, n)`：每次都接住返回值。\n\n**易错点**\n\n- 有一种“原地过滤”的写法 `out := nums[:0]` 能省内存，但它会覆盖 `nums` 的底层数组，调用方的数据就被改了，本题明确要求不能这样做。\n\n**延伸**\n\n学完第 14 课的泛型后，可以把它写成 `Filter[T any](s []T, keep func(T) bool) []T`，任意元素类型都能用。",
+          "syntax": [
+            "var-zero",
+            "range-slice",
+            "func-value",
+            "append"
+          ]
+        },
+        {
+          "id": "learn-07-2",
+          "title": "删除指定位置的元素（不影响原切片）",
+          "desc": "实现 `RemoveAt(s []string, i int) []string`，返回删掉下标 `i` 之后的**新切片**，原切片 `s` 的内容必须保持不变。`i` 越界时返回 `s` 的一个副本。\n\n例如 `RemoveAt([]string{\"a\", \"b\", \"c\"}, 1)` 返回 `[\"a\" \"c\"]`，并且原来的切片仍然是 `[\"a\" \"b\" \"c\"]`。",
+          "starter": "package main\n\nfunc RemoveAt(s []string, i int) []string {\n\tif i \u003c 0 || i \u003e= len(s) {\n\t\treturn s\n\t}\n\treturn append(s[:i], s[i+1:]...) // TODO：会改到原切片\n}\n",
+          "solution": "package main\n\nfunc RemoveAt(s []string, i int) []string {\n\tout := make([]string, 0, len(s))\n\tfor j, v := range s {\n\t\tif j != i {\n\t\t\tout = append(out, v)\n\t\t}\n\t}\n\treturn out\n}\n",
+          "test": "package main\n\nimport (\n\t\"slices\"\n\t\"testing\"\n)\n\nfunc TestRemoveAt(t *testing.T) {\n\ts := []string{\"a\", \"b\", \"c\", \"d\"}\n\tgot := RemoveAt(s, 1)\n\tif !slices.Equal(got, []string{\"a\", \"c\", \"d\"}) {\n\t\tt.Fatalf(\"RemoveAt(s, 1) = %q，期望 [a c d]\", got)\n\t}\n\tif !slices.Equal(s, []string{\"a\", \"b\", \"c\", \"d\"}) {\n\t\tt.Fatalf(\"原切片被修改成了 %q，期望保持 [a b c d]\", s)\n\t}\n}\n\nfunc TestRemoveAtEdges(t *testing.T) {\n\ts := []string{\"x\", \"y\"}\n\tif got := RemoveAt(s, 0); !slices.Equal(got, []string{\"y\"}) {\n\t\tt.Errorf(\"RemoveAt(s, 0) = %q，期望 [y]\", got)\n\t}\n\tif got := RemoveAt(s, 1); !slices.Equal(got, []string{\"x\"}) {\n\t\tt.Errorf(\"RemoveAt(s, 1) = %q，期望 [x]\", got)\n\t}\n\tgot := RemoveAt(s, 5)\n\tif !slices.Equal(got, s) {\n\t\tt.Errorf(\"越界时应该返回原内容，得到 %q\", got)\n\t}\n\tif len(got) \u003e 0 {\n\t\tgot[0] = \"changed\"\n\t\tif s[0] != \"x\" {\n\t\t\tt.Errorf(\"越界时应该返回副本，修改返回值不能影响原切片\")\n\t\t}\n\t}\n}\n",
+          "explain": "**思路**\n\n新建一个切片，把除了第 `i` 个以外的元素逐个复制进去。新切片有自己的底层数组，怎么改都不会影响原切片。\n\n**代码讲解**\n\n1. `make([]string, 0, len(s))`：长度 0、容量足够，append 时不会再扩容。\n2. `for j, v := range s`：`j` 是下标，跳过 `j == i` 的那一个。\n3. `i` 越界时循环里不会跳过任何元素，自然就得到了一个完整的副本。\n\n**易错点**\n\n- 起始代码 `append(s[:i], s[i+1:]...)` 是常见的“删除”写法，但 `s[:i]` 和 `s` 共享底层数组且容量足够，append 会把后面的元素往前挪，**直接改写了原切片**：`s` 变成 `[a c d d]`。\n- Go 1.21 的 `slices.Delete` 也是原地修改，用之前先 `slices.Clone`。",
+          "syntax": [
+            "short-var",
+            "range-slice",
+            "slice-make",
+            "append"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-08",
+      "no": 8,
+      "title": "map：键值对",
+      "summary": "map 的创建、读写、comma-ok 判断键是否存在、遍历顺序随机，以及 nil map 的坑。",
+      "body": "**创建和读写**\n\n```go\nages := map[string]int{\"bo\": 18, \"amy\": 20} // 字面量\nscores := make(map[string]int)              // 空 map，可以写入\n\nages[\"tom\"] = 30          // 写入或覆盖\nfmt.Println(ages[\"bo\"])   // 18\nfmt.Println(ages[\"nobody\"]) // 0：不存在的键返回值类型的零值，不会报错\ndelete(ages, \"amy\")       // 删除，键不存在也不会报错\nfmt.Println(len(ages))    // 键的数量\n```\n\n**comma-ok：区分“不存在”和“值就是零值”**\n\n```go\nage, ok := ages[\"nobody\"]\nif !ok {\n\tfmt.Println(\"没有这个人\")\n}\n\nif v, ok := cache[key]; ok { // 配合 if 初始化语句，非常常见\n\treturn v\n}\n```\n\n**遍历：顺序是随机的**\n\n```go\nfor name, age := range ages {\n\tfmt.Println(name, age) // 每次运行顺序都可能不同\n}\n```\n\n需要稳定顺序时，先把键取出来排序：`keys := slices.Sorted(maps.Keys(ages))`（Go 1.23+），再按 keys 遍历。\n\n**用 map 做集合**\n\nGo 没有 Set 类型，用 `map[T]struct{}`（值不占内存）或 `map[T]bool`：\n\n```go\nseen := map[string]struct{}{}\nseen[\"go\"] = struct{}{}\nif _, ok := seen[\"go\"]; ok { /* 已存在 */ }\n```\n\n**键的类型**\n\n键必须是可以用 `==` 比较的类型：数字、字符串、布尔、指针、所有字段都可比较的结构体、数组都行；切片、map、函数不能做键。",
+      "compare": [
+        {
+          "note": "TS 有对象字面量和 `Map` 两种；Go 的 map 更接近 `Map`，但读取不存在的键得到零值而不是 `undefined`。",
+          "ts": "const ages = new Map\u003cstring, number\u003e([[\"bo\", 18]]);\nages.set(\"tom\", 30);\nages.get(\"nobody\");       // undefined\nages.has(\"bo\");           // true\nages.delete(\"tom\");\nfor (const [k, v] of ages) {} // 按插入顺序",
+          "go": "ages := map[string]int{\"bo\": 18}\nages[\"tom\"] = 30\n_ = ages[\"nobody\"]       // 0\n_, has := ages[\"bo\"]     // true\ndelete(ages, \"tom\")\nfor k, v := range ages {} // 随机顺序"
+        },
+        {
+          "note": "集合：",
+          "ts": "const seen = new Set\u003cstring\u003e();\nseen.add(\"go\");\nseen.has(\"go\");",
+          "go": "seen := map[string]struct{}{}\nseen[\"go\"] = struct{}{}\n_, ok := seen[\"go\"]"
+        }
+      ],
+      "pitfalls": "- **nil map 可以读、不能写**：`var m map[string]int` 之后 `m[\"a\"] = 1` 会 panic（`assignment to entry in nil map`）。先 `make` 或用字面量初始化。结构体里的 map 字段尤其容易忘。\n- 不要依赖遍历顺序，测试里断言 map 遍历结果的顺序会时好时坏。\n- map 不是并发安全的：多个 goroutine 同时写会直接崩溃（`fatal error: concurrent map writes`，recover 不住），要加 `sync.Mutex` 或用 `sync.Map`。\n- map 是引用语义：把 map 传给函数，函数里的修改调用方能看到（和切片的元素一样）。\n- `m[k].Field = 1` 不能编译（map 的元素不可寻址）；值是结构体时要整个取出来改完再放回去，或者存指针。",
+      "syntax": [
+        "map",
+        "map-commaok",
+        "range-map",
+        "set-struct",
+        "strings"
+      ],
+      "tasks": [
+        {
+          "id": "learn-08-1",
+          "title": "统计单词出现次数",
+          "desc": "实现 `WordCount(s string) map[string]int`，统计每个单词出现的次数：\n\n- 单词之间用任意空白分隔（用 `strings.Fields` 切分）；\n- 不区分大小写，统一按小写统计（用 `strings.ToLower`）；\n- 空字符串返回一个空 map（不能是 nil，调用方可能会往里写）。\n\n例如 `WordCount(\"Go is fun go\")` 返回 `map[fun:1 go:2 is:1]`。",
+          "starter": "package main\n\nimport \"strings\"\n\nfunc WordCount(s string) map[string]int {\n\tvar counts map[string]int // TODO：nil map 不能写\n\tfor _, w := range strings.Fields(s) {\n\t\tcounts[w]++\n\t}\n\treturn counts\n}\n",
+          "solution": "package main\n\nimport \"strings\"\n\nfunc WordCount(s string) map[string]int {\n\tcounts := make(map[string]int)\n\tfor _, w := range strings.Fields(s) {\n\t\tcounts[strings.ToLower(w)]++\n\t}\n\treturn counts\n}\n",
+          "test": "package main\n\nimport (\n\t\"maps\"\n\t\"testing\"\n)\n\nfunc TestWordCount(t *testing.T) {\n\tgot := WordCount(\"Go is fun go\\n IS  great\")\n\twant := map[string]int{\"go\": 2, \"is\": 2, \"fun\": 1, \"great\": 1}\n\tif !maps.Equal(got, want) {\n\t\tt.Fatalf(\"WordCount = %v，期望 %v\", got, want)\n\t}\n}\n\nfunc TestWordCountEmpty(t *testing.T) {\n\tgot := WordCount(\"   \")\n\tif got == nil {\n\t\tt.Fatal(\"空字符串应该返回空 map，不能是 nil\")\n\t}\n\tif len(got) != 0 {\n\t\tt.Fatalf(\"空字符串应该返回空 map，得到 %v\", got)\n\t}\n\tgot[\"x\"] = 1 // 调用方可以继续写入\n}\n",
+          "explain": "**思路**\n\n`make` 一个 map，遍历切分后的单词，转小写后计数加一。\n\n**代码讲解**\n\n1. `make(map[string]int)`：创建一个可写的空 map。\n2. `strings.Fields(s)` 按任意连续空白（空格、换行、Tab）切分，并自动去掉首尾空白。\n3. `counts[key]++`：键不存在时读到零值 0，加一后写回，所以不需要先判断是否存在。\n\n**易错点**\n\n- 起始代码的 `var counts map[string]int` 是 nil map，第一次写入就 panic。\n- 测试用 `maps.Equal` 比较内容（Go 1.21+），map 本身不能用 `==` 比较。",
+          "syntax": [
+            "short-var",
+            "range-slice",
+            "strings",
+            "map"
+          ]
+        },
+        {
+          "id": "learn-08-2",
+          "title": "按首字母分组",
+          "desc": "实现 `GroupByFirst(words []string) map[string][]string`：按单词的**第一个字符**分组，组内保持原来的顺序，跳过空字符串。\n\n例如 `GroupByFirst([]string{\"go\", \"gin\", \"redis\", \"grpc\"})` 返回 `map[g:[go gin grpc] r:[redis]]`。\n\n单词可能是中文，所以“第一个字符”要按 rune 取（提示：`[]rune(w)[0]`，或者 `for _, r := range w { ...; break }`）。",
+          "starter": "package main\n\nfunc GroupByFirst(words []string) map[string][]string {\n\tgroups := map[string][]string{}\n\treturn groups\n}\n",
+          "solution": "package main\n\nfunc GroupByFirst(words []string) map[string][]string {\n\tgroups := map[string][]string{}\n\tfor _, w := range words {\n\t\tif w == \"\" {\n\t\t\tcontinue\n\t\t}\n\t\tfirst := string([]rune(w)[0])\n\t\tgroups[first] = append(groups[first], w)\n\t}\n\treturn groups\n}\n",
+          "test": "package main\n\nimport (\n\t\"maps\"\n\t\"slices\"\n\t\"testing\"\n)\n\nfunc TestGroupByFirst(t *testing.T) {\n\tgot := GroupByFirst([]string{\"go\", \"gin\", \"\", \"redis\", \"grpc\", \"数据库\", \"数组\"})\n\twant := map[string][]string{\n\t\t\"g\": {\"go\", \"gin\", \"grpc\"},\n\t\t\"r\": {\"redis\"},\n\t\t\"数\": {\"数据库\", \"数组\"},\n\t}\n\tif !maps.EqualFunc(got, want, slices.Equal[[]string]) {\n\t\tt.Fatalf(\"GroupByFirst = %q\\n期望 %q\", got, want)\n\t}\n}\n",
+          "explain": "**思路**\n\n遍历单词，算出分组的键，然后 `groups[key] = append(groups[key], w)`。\n\n**代码讲解**\n\n1. `continue` 跳过空字符串，否则 `[]rune(w)[0]` 会越界 panic。\n2. `string([]rune(w)[0])`：取第一个 rune 再转回字符串，中文也能正确分组。\n3. `groups[first]` 第一次读取时是 nil 切片，`append` 到 nil 切片完全没问题，这是 map + 切片的惯用写法。\n\n**易错点**\n\n- 用 `w[:1]` 或 `w[0]` 取首字母是按字节取的，中文会得到半个字符。",
+          "syntax": [
+            "short-var",
+            "type-conv",
+            "range-slice",
+            "append",
+            "string-bytes",
+            "map"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-09",
+      "no": 9,
+      "title": "结构体与方法",
+      "summary": "用 struct 组织数据、用方法给类型加行为、用嵌入代替继承，以及构造函数的惯用写法。",
+      "body": "**定义和创建结构体**\n\n```go\ntype User struct {\n\tID    int\n\tName  string\n\tEmail string\n\ttags  []string // 小写开头：包外不可见（相当于 private）\n}\n\nu1 := User{ID: 1, Name: \"Bo\"}   // 推荐：按字段名，没写的字段是零值\nu2 := User{2, \"Amy\", \"a@x.com\", nil} // 按顺序写全部字段，加字段就会编译失败，不推荐\nvar u3 User                     // 全部字段都是零值\np := \u0026User{Name: \"Tom\"}         // 直接得到指针 *User\nfmt.Println(u1.Name, p.Name)    // 指针访问字段也用 .，自动解引用\n```\n\n**方法：带接收者的函数**\n\n```go\n// 值接收者：拿到的是副本，适合只读的小结构体\nfunc (u User) DisplayName() string {\n\treturn u.Name + \" \u003c\" + u.Email + \"\u003e\"\n}\n\n// 指针接收者：能修改原对象，也避免拷贝大结构体\nfunc (u *User) Rename(name string) {\n\tu.Name = name\n}\n\nu := User{Name: \"Bo\"}\nu.Rename(\"Bob\")        // u 是可寻址的变量，Go 自动取地址 (\u0026u).Rename\nfmt.Println(u.DisplayName())\n```\n\n选择规则（之前讲方法集时总结过）：要修改接收者、结构体比较大、或者里面有 `sync.Mutex` 这类不能拷贝的字段 → 用指针接收者；同一个类型的方法尽量统一用一种。拿不准就用指针。\n\n**构造函数只是普通函数**\n\nGo 没有 `constructor`，惯例是写一个 `NewXxx` 函数，做校验、给默认值：\n\n```go\nfunc NewUser(name string) (*User, error) {\n\tif name == \"\" {\n\t\treturn nil, errors.New(\"name is required\")\n\t}\n\treturn \u0026User{Name: name, tags: []string{}}, nil\n}\n```\n\n**嵌入：组合代替继承**\n\n```go\ntype Timestamps struct {\n\tCreatedAt time.Time\n\tUpdatedAt time.Time\n}\n\nfunc (t *Timestamps) Touch() { t.UpdatedAt = time.Now() }\n\ntype Post struct {\n\tTimestamps // 只写类型名：嵌入\n\tTitle string\n}\n\nvar p Post\np.Touch()             // 嵌入类型的方法被“提升”上来，可以直接调用\nfmt.Println(p.UpdatedAt)\n```\n\n这不是继承：`Post` 不是 `Timestamps`，不能把 `Post` 传给要 `Timestamps` 的参数。\n\n**结构体标签**\n\n`json:\"name,omitempty\"` 这类写在字段后面的字符串叫标签，给 `encoding/json`、数据库库读取，之前已经讲过；第 16 课会实际用到。",
+      "compare": [
+        {
+          "note": "TS 用 `class` 或 `interface` + 对象字面量；Go 的结构体只有数据，方法定义在外面。",
+          "ts": "class User {\n  constructor(public name: string, private email = \"\") {}\n\n  displayName(): string {\n    return `${this.name} \u003c${this.email}\u003e`;\n  }\n\n  rename(name: string) {\n    this.name = name;\n  }\n}\n\nconst u = new User(\"Bo\");\nu.rename(\"Bob\");",
+          "go": "type User struct {\n\tName  string\n\temail string // 小写 = 包外不可见\n}\n\nfunc NewUser(name string) *User { return \u0026User{Name: name} }\n\nfunc (u *User) DisplayName() string {\n\treturn u.Name + \" \u003c\" + u.email + \"\u003e\"\n}\n\nfunc (u *User) Rename(name string) { u.Name = name } // u 就是 this，名字自己起\n\nu := NewUser(\"Bo\")\nu.Rename(\"Bob\")"
+        },
+        {
+          "note": "继承 vs 嵌入：",
+          "ts": "class Base {\n  createdAt = new Date();\n  touch() { /* ... */ }\n}\nclass Post extends Base {\n  title = \"\";\n}",
+          "go": "type Base struct{ CreatedAt time.Time }\n\nfunc (b *Base) Touch() { /* ... */ }\n\ntype Post struct {\n\tBase  // 嵌入，Post 自动拥有 Touch 方法\n\tTitle string\n}"
+        }
+      ],
+      "pitfalls": "- 值接收者的方法里改字段，改的是副本，调用方看不到变化，而且编译器不会提醒。\n- 结构体赋值、传参都是**整体拷贝**：`u2 := u1` 之后改 `u2.Name` 不影响 `u1`。但里面的切片、map 字段拷贝的只是“引用”，两边会共享底层数据。\n- 小写字段在包外不可见，`encoding/json` 也看不到它们：序列化时会被忽略。\n- 接收者名字惯例是类型名的一两个小写字母（`u`、`srv`），不要叫 `this` / `self`。\n- 嵌入的类型和外层有同名字段或方法时，外层的优先，嵌入的被“遮住”。",
+      "syntax": [
+        "struct",
+        "struct-literal",
+        "method-ptr",
+        "embed",
+        "struct-tag"
+      ],
+      "tasks": [
+        {
+          "id": "learn-09-1",
+          "title": "银行账户：指针接收者",
+          "desc": "完成 `Account` 的三个方法：\n\n```go\ntype Account struct {\n\tOwner   string\n\tbalance int // 余额（分），小写，外部只能通过方法访问\n}\n```\n\n- `Deposit(amount int) error`：存款。`amount \u003c= 0` 时返回错误，余额不变。\n- `Withdraw(amount int) error`：取款。`amount \u003c= 0` 或余额不足时返回错误，余额不变。\n- `Balance() int`：返回当前余额。\n\n再实现构造函数 `NewAccount(owner string) *Account`，初始余额为 0。\n\n注意：修改余额的方法必须用**指针接收者**。",
+          "starter": "package main\n\ntype Account struct {\n\tOwner   string\n\tbalance int\n}\n\nfunc NewAccount(owner string) *Account {\n\treturn \u0026Account{Owner: owner}\n}\n\nfunc (a Account) Deposit(amount int) error {\n\ta.balance += amount // TODO：值接收者改的是副本\n\treturn nil\n}\n\nfunc (a Account) Withdraw(amount int) error {\n\ta.balance -= amount // TODO\n\treturn nil\n}\n\nfunc (a *Account) Balance() int {\n\treturn a.balance\n}\n",
+          "solution": "package main\n\nimport \"errors\"\n\ntype Account struct {\n\tOwner   string\n\tbalance int\n}\n\nfunc NewAccount(owner string) *Account {\n\treturn \u0026Account{Owner: owner}\n}\n\nfunc (a *Account) Deposit(amount int) error {\n\tif amount \u003c= 0 {\n\t\treturn errors.New(\"存款金额必须大于 0\")\n\t}\n\ta.balance += amount\n\treturn nil\n}\n\nfunc (a *Account) Withdraw(amount int) error {\n\tif amount \u003c= 0 {\n\t\treturn errors.New(\"取款金额必须大于 0\")\n\t}\n\tif amount \u003e a.balance {\n\t\treturn errors.New(\"余额不足\")\n\t}\n\ta.balance -= amount\n\treturn nil\n}\n\nfunc (a *Account) Balance() int {\n\treturn a.balance\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestAccount(t *testing.T) {\n\tacc := NewAccount(\"bo\")\n\tif err := acc.Deposit(100); err != nil {\n\t\tt.Fatalf(\"Deposit(100) 返回错误：%v\", err)\n\t}\n\tif err := acc.Withdraw(30); err != nil {\n\t\tt.Fatalf(\"Withdraw(30) 返回错误：%v\", err)\n\t}\n\tif got := acc.Balance(); got != 70 {\n\t\tt.Fatalf(\"存 100 取 30 后余额是 %d，期望 70\", got)\n\t}\n}\n\nfunc TestAccountErrors(t *testing.T) {\n\tacc := NewAccount(\"bo\")\n\tacc.Deposit(50)\n\tif err := acc.Withdraw(80); err == nil {\n\t\tt.Error(\"余额不足时 Withdraw 应该返回错误\")\n\t}\n\tif err := acc.Deposit(0); err == nil {\n\t\tt.Error(\"Deposit(0) 应该返回错误\")\n\t}\n\tif err := acc.Deposit(-10); err == nil {\n\t\tt.Error(\"Deposit(-10) 应该返回错误\")\n\t}\n\tif err := acc.Withdraw(-1); err == nil {\n\t\tt.Error(\"Withdraw(-1) 应该返回错误\")\n\t}\n\tif got := acc.Balance(); got != 50 {\n\t\tt.Fatalf(\"失败的操作不应该改变余额：余额是 %d，期望 50\", got)\n\t}\n}\n\nfunc TestAccountValueVariable(t *testing.T) {\n\tvar acc Account // 普通变量，调用指针方法时 Go 会自动取地址\n\tacc.Deposit(10)\n\tif acc.Balance() != 10 {\n\t\tt.Fatalf(\"余额是 %d，期望 10\", acc.Balance())\n\t}\n}\n",
+          "explain": "**思路**\n\n余额要在方法里被修改，所以 `Deposit` / `Withdraw` 必须是指针接收者 `(a *Account)`；先校验、校验通过再改余额。\n\n**代码讲解**\n\n1. `NewAccount` 返回 `*Account`：调用方拿到的是指针，所有方法都作用在同一个对象上。\n2. `func (a *Account) Deposit(...)`：`a` 指向调用者的那个 Account，`a.balance += amount` 修改的是原对象（`a.balance` 是 `(*a).balance` 的简写）。\n3. 失败时直接 `return errors.New(...)`，余额还没动过，所以“失败不改变状态”自然成立。\n4. 第三个测试里 `acc` 是普通变量，`acc.Deposit(10)` 会被编译器改写成 `(\u0026acc).Deposit(10)`。\n\n**易错点**\n\n- 起始代码用值接收者，方法里改的是副本，编译完全通过，但余额永远不变。\n- 先扣钱再检查余额，失败时还得记得恢复，容易出错；先校验后修改更稳。",
+          "syntax": [
+            "pointer",
+            "struct",
+            "struct-literal",
+            "method-ptr",
+            "error-basic"
+          ]
+        },
+        {
+          "id": "learn-09-2",
+          "title": "嵌入：给模型加上时间戳",
+          "desc": "已有嵌入类型：\n\n```go\ntype Timestamps struct {\n\tCreatedAt time.Time\n\tUpdatedAt time.Time\n}\n```\n\n1. 给 `*Timestamps` 实现方法 `Touch(now time.Time)`：如果 `CreatedAt` 是零值，同时设置 `CreatedAt` 和 `UpdatedAt`；否则只更新 `UpdatedAt`。（用 `t.CreatedAt.IsZero()` 判断零值时间。）\n2. 定义 `type Post struct`，**嵌入** `Timestamps`，并有 `Title string` 字段，让 `post.Touch(now)` 可以直接调用。\n\n时间通过参数传入而不是在方法里调用 `time.Now()`，这样测试结果是确定的。",
+          "starter": "package main\n\nimport \"time\"\n\ntype Timestamps struct {\n\tCreatedAt time.Time\n\tUpdatedAt time.Time\n}\n\nfunc (t *Timestamps) Touch(now time.Time) {\n}\n\ntype Post struct {\n\tTimestamps Timestamps // TODO：这是一个普通字段，不是嵌入\n\tTitle      string\n}\n",
+          "solution": "package main\n\nimport \"time\"\n\ntype Timestamps struct {\n\tCreatedAt time.Time\n\tUpdatedAt time.Time\n}\n\nfunc (t *Timestamps) Touch(now time.Time) {\n\tif t.CreatedAt.IsZero() {\n\t\tt.CreatedAt = now\n\t}\n\tt.UpdatedAt = now\n}\n\ntype Post struct {\n\tTimestamps\n\tTitle string\n}\n",
+          "test": "package main\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\ntype toucher interface{ Touch(time.Time) }\n\nfunc TestPostTouch(t *testing.T) {\n\tt1 := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)\n\tt2 := t1.Add(time.Hour)\n\n\tp := \u0026Post{Title: \"hello\"}\n\tvar x any = p\n\ttc, ok := x.(toucher)\n\tif !ok {\n\t\tt.Fatal(\"*Post 没有 Touch 方法：Post 应该嵌入 Timestamps\")\n\t}\n\ttc.Touch(t1)\n\ttc.Touch(t2)\n\tif !p.Timestamps.CreatedAt.Equal(t1) || !p.Timestamps.UpdatedAt.Equal(t2) {\n\t\tt.Fatalf(\"CreatedAt=%v UpdatedAt=%v，期望 CreatedAt=%v UpdatedAt=%v\",\n\t\t\tp.Timestamps.CreatedAt, p.Timestamps.UpdatedAt, t1, t2)\n\t}\n}\n\nfunc TestTimestampsTouch(t *testing.T) {\n\tnow := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)\n\tvar ts Timestamps\n\tts.Touch(now)\n\tif !ts.CreatedAt.Equal(now) || !ts.UpdatedAt.Equal(now) {\n\t\tt.Fatalf(\"第一次 Touch 应该同时设置 CreatedAt 和 UpdatedAt，得到 %+v\", ts)\n\t}\n}\n",
+          "explain": "**思路**\n\n`Touch` 先看 `CreatedAt` 有没有设置过；`Post` 里只写类型名 `Timestamps` 就是嵌入，`Timestamps` 的方法会被提升到 `Post` 上。\n\n**代码讲解**\n\n1. `time.Time` 的零值是 `0001-01-01 00:00:00 UTC`，判断它要用 `IsZero()` 方法。\n2. 嵌入字段的字段名就是类型名，所以仍然可以写 `p.Timestamps.CreatedAt`，也可以简写成 `p.CreatedAt`。\n3. `Touch` 是 `*Timestamps` 的方法，嵌入后 `*Post` 的方法集里也有它，所以 `*Post` 满足测试里的 `toucher` 接口。\n4. 测试里用 `x.(toucher)` 做类型断言，在运行时检查有没有这个方法，这样起始代码也能编译。\n\n**易错点**\n\n- 写成 `Timestamps Timestamps` 是普通的具名字段，方法不会提升，只能 `p.Timestamps.Touch(now)`。\n- 比较 `time.Time` 用 `Equal`，不要用 `==`（`==` 还会比较时区等内部字段）。",
+          "syntax": [
+            "pointer",
+            "struct",
+            "embed",
+            "method-ptr",
+            "time"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-10",
+      "no": 10,
+      "title": "指针：Go 默认是拷贝",
+      "summary": "\u0026 取地址、* 解引用，什么时候值会被拷贝，什么时候需要传指针，以及 range 变量是副本的坑。",
+      "body": "**最重要的一句话：Go 里赋值和传参都是拷贝值**\n\n```go\ntype User struct{ Name string; Age int }\n\nfunc birthday(u User) { u.Age++ }     // 改的是副本\n\nu := User{Name: \"Bo\", Age: 18}\nbirthday(u)\nfmt.Println(u.Age) // 18，没变\n```\n\n想让函数修改调用方的数据，就传**指针**：\n\n```go\nfunc birthday(u *User) { u.Age++ }    // u 存的是地址\n\nbirthday(\u0026u)       // \u0026 取地址\nfmt.Println(u.Age) // 19\n```\n\n**两个操作符**\n\n- `\u0026x`：取变量 `x` 的地址，得到类型 `*T` 的指针。\n- `*p`：解引用，读写指针指向的那个值。\n- 类型里的 `*User` 表示“指向 User 的指针”类型。\n\n```go\nn := 10\np := \u0026n      // p 的类型是 *int\n*p = 20      // 通过指针修改 n\nfmt.Println(n) // 20\n```\n\n访问结构体字段时 Go 会自动解引用：`p.Name` 等价于 `(*p).Name`，不需要 `-\u003e`。\n\n**哪些类型“看起来像引用”**\n\n切片、map、channel、函数、接口内部都带着指针，拷贝它们只拷贝那个小小的头部，所以：\n\n- 函数里修改切片的**元素**、修改 **map** 的内容，调用方能看到；\n- 但函数里 `append` 让切片变长、或者把参数整个重新赋值，调用方看不到。\n\n**什么时候用指针**\n\n- 需要修改调用方的数据；\n- 结构体很大，拷贝成本高；\n- 需要表达“没有值”：`*int` 可以是 `nil`，`int` 只能是 0；\n- 类型里有不能拷贝的字段（`sync.Mutex`）。\n\n小的、只读的值（坐标点、配置项、时间）直接传值就好，更简单也不容易出并发问题。\n\n**指针的零值是 nil**\n\n解引用 nil 指针会 panic：`invalid memory address or nil pointer dereference`。函数可能返回 nil 指针时，调用方要先检查。\n\nGo 有垃圾回收，返回局部变量的地址是安全的（编译器的逃逸分析会把它放到堆上），也没有指针运算。",
+      "compare": [
+        {
+          "note": "TS 里对象和数组永远按引用传递；Go 里结构体和数组默认按值拷贝。",
+          "ts": "type User = { name: string; age: number };\n\nfunction birthday(u: User) {\n  u.age++; // 改到了调用方的对象\n}\n\nconst u = { name: \"Bo\", age: 18 };\nbirthday(u);\nu.age; // 19\nconst copy = { ...u }; // 想要副本得自己展开",
+          "go": "type User struct {\n\tName string\n\tAge  int\n}\n\nfunc birthday(u *User) { u.Age++ } // 想改调用方的数据，显式传指针\n\nu := User{Name: \"Bo\", Age: 18}\nbirthday(\u0026u) // u.Age == 19\ncp := u      // 直接赋值就是一份副本\n_ = cp"
+        },
+        {
+          "note": "“可能没有值”：TS 用 `undefined` / `null`；Go 用指针的 `nil`。",
+          "ts": "type Req = { age?: number };\nif (req.age !== undefined) { /* 用户填了 */ }",
+          "go": "type Req struct {\n\tAge *int `json:\"age,omitempty\"`\n}\n\nif req.Age != nil { /* 用户填了，值是 *req.Age */ }"
+        }
+      ],
+      "pitfalls": "- `for _, u := range users { u.Age++ }` 修改的是每个元素的副本，切片里的数据没变；要改元素用下标 `users[i].Age++`。\n- 解引用 nil 指针会 panic，接收指针参数的函数要考虑 nil 的情况。\n- 类型 `*User{}` 不是取地址的写法；取地址是 `\u0026User{}`，`*` 写在类型前表示“指针类型”，写在表达式前表示“解引用”。\n- 把指向循环变量的指针存起来：Go 1.22 之前所有指针都指向同一个变量，1.22+ 每轮都是新变量，这个坑已经没了（go.mod 要声明 `go 1.22` 以上）。\n- 不要为了“性能”把所有东西都改成指针：小对象传值更快，指针会让对象逃逸到堆上、增加 GC 压力。",
+      "syntax": [
+        "pointer",
+        "var-zero",
+        "range-slice"
+      ],
+      "tasks": [
+        {
+          "id": "learn-10-1",
+          "title": "通过指针修改数据",
+          "desc": "1. 实现 `Birthday(u *User)`：把 `u.Age` 加 1；`u` 是 `nil` 时什么都不做（不能 panic）。\n2. 实现 `Swap(a, b *int)`：交换两个指针指向的整数。\n\n```go\ntype User struct {\n\tName string\n\tAge  int\n}\n```",
+          "starter": "package main\n\ntype User struct {\n\tName string\n\tAge  int\n}\n\nfunc Birthday(u *User) {\n\tv := *u\n\tv.Age++ // TODO：改的是副本，而且 u 为 nil 时会 panic\n}\n\nfunc Swap(a, b *int) {\n\ta, b = b, a // TODO：只交换了两个局部指针变量\n}\n",
+          "solution": "package main\n\ntype User struct {\n\tName string\n\tAge  int\n}\n\nfunc Birthday(u *User) {\n\tif u == nil {\n\t\treturn\n\t}\n\tu.Age++\n}\n\nfunc Swap(a, b *int) {\n\t*a, *b = *b, *a\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestBirthday(t *testing.T) {\n\tu := User{Name: \"Bo\", Age: 18}\n\tBirthday(\u0026u)\n\tBirthday(\u0026u)\n\tif u.Age != 20 {\n\t\tt.Fatalf(\"调用两次 Birthday 后 Age = %d，期望 20\", u.Age)\n\t}\n}\n\nfunc TestBirthdayNil(t *testing.T) {\n\tdefer func() {\n\t\tif r := recover(); r != nil {\n\t\t\tt.Fatalf(\"Birthday(nil) panic 了：%v\", r)\n\t\t}\n\t}()\n\tBirthday(nil)\n}\n\nfunc TestSwap(t *testing.T) {\n\tx, y := 1, 2\n\tSwap(\u0026x, \u0026y)\n\tif x != 2 || y != 1 {\n\t\tt.Fatalf(\"Swap 之后 x=%d y=%d，期望 x=2 y=1\", x, y)\n\t}\n}\n",
+          "explain": "**思路**\n\n拿到指针后，要通过解引用去改**指针指向的值**，而不是改指针变量本身。\n\n**代码讲解**\n\n1. `if u == nil { return }`：先处理 nil，避免 `u.Age` 解引用 nil 指针。\n2. `u.Age++` 等价于 `(*u).Age++`，改的是调用方的 User。\n3. `*a, *b = *b, *a`：读出两个值，再写回对方指向的位置。\n\n**易错点**\n\n- `v := *u` 把整个结构体复制了一份，改 `v` 不会影响 `*u`。\n- `a, b = b, a` 交换的是两个局部的指针变量，函数返回后什么都没变。",
+          "syntax": [
+            "multi-assign",
+            "pointer",
+            "struct"
+          ]
+        },
+        {
+          "id": "learn-10-2",
+          "title": "range 变量是副本：批量改名",
+          "desc": "实现 `RenameAll(users []User, from, to string) int`：把切片里所有 `Name == from` 的用户改名为 `to`，返回改了几个。\n\n要求直接修改传入切片里的元素（调用方能看到变化）。",
+          "starter": "package main\n\ntype User struct {\n\tName string\n\tAge  int\n}\n\nfunc RenameAll(users []User, from, to string) int {\n\tn := 0\n\tfor _, u := range users {\n\t\tif u.Name == from {\n\t\t\tu.Name = to // TODO：u 是副本\n\t\t\tn++\n\t\t}\n\t}\n\treturn n\n}\n",
+          "solution": "package main\n\ntype User struct {\n\tName string\n\tAge  int\n}\n\nfunc RenameAll(users []User, from, to string) int {\n\tn := 0\n\tfor i := range users {\n\t\tif users[i].Name == from {\n\t\t\tusers[i].Name = to\n\t\t\tn++\n\t\t}\n\t}\n\treturn n\n}\n",
+          "test": "package main\n\nimport \"testing\"\n\nfunc TestRenameAll(t *testing.T) {\n\tusers := []User{{\"bo\", 18}, {\"amy\", 20}, {\"bo\", 30}}\n\tn := RenameAll(users, \"bo\", \"bob\")\n\tif n != 2 {\n\t\tt.Fatalf(\"返回 %d，期望 2\", n)\n\t}\n\twant := []string{\"bob\", \"amy\", \"bob\"}\n\tfor i, u := range users {\n\t\tif u.Name != want[i] {\n\t\t\tt.Fatalf(\"users[%d].Name = %q，期望 %q（要修改切片里的元素本身）\", i, u.Name, want[i])\n\t\t}\n\t}\n}\n",
+          "explain": "**思路**\n\n`for _, u := range users` 里的 `u` 是元素的拷贝；按下标 `users[i]` 访问才是切片里的那个元素。\n\n**代码讲解**\n\n1. `for i := range users`：只要下标。\n2. `users[i].Name = to`：直接写切片底层数组里的元素，调用方共享同一个底层数组，所以能看到变化。\n3. 切片本身是按值传进来的（拷贝了指针、长度、容量），但指针指向同一块数组。\n\n**易错点**\n\n- 起始代码的计数是对的，名字却一个都没改，这种 bug 测试不细很容易漏掉。\n- 另一种写法是 `for i := range users { u := \u0026users[i]; u.Name = to }`，取元素地址再修改。",
+          "syntax": [
+            "short-var",
+            "range-slice",
+            "struct"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-11",
+      "no": 11,
+      "title": "接口：隐式实现",
+      "summary": "接口是一组方法签名，类型只要有这些方法就自动实现了它；小接口、any、类型断言和类型 switch。",
+      "body": "**定义接口：只描述“能做什么”**\n\n```go\ntype Shape interface {\n\tArea() float64\n\tPerimeter() float64\n}\n```\n\n**实现接口：不需要声明**\n\nGo 没有 `implements` 关键字。一个类型只要拥有接口要求的全部方法，就自动实现了这个接口：\n\n```go\ntype Rect struct{ W, H float64 }\n\nfunc (r Rect) Area() float64      { return r.W * r.H }\nfunc (r Rect) Perimeter() float64 { return 2 * (r.W + r.H) }\n\nvar s Shape = Rect{W: 3, H: 4} // Rect 实现了 Shape，编译期检查\nfmt.Println(s.Area())          // 12\n```\n\n想在编译期确认某个类型实现了接口，可以写一行“断言”：`var _ Shape = Rect{}`。\n\n**小接口是 Go 的风格**\n\n标准库里最重要的接口都只有一两个方法：\n\n```go\ntype Reader interface { Read(p []byte) (n int, err error) }   // io.Reader\ntype Writer interface { Write(p []byte) (n int, err error) }  // io.Writer\ntype Stringer interface { String() string }                   // fmt.Stringer\ntype error interface { Error() string }                       // 内置的 error\n```\n\n文件、网络连接、HTTP 请求体、`bytes.Buffer` 都实现了 `io.Reader`，所以一个接收 `io.Reader` 的函数能处理所有这些来源。经验是：**接口定义在使用它的一方**，参数接收接口、返回具体类型。\n\n实现 `String() string` 后，`fmt.Println` 打印这个类型时会自动调用它。\n\n**any 和类型断言**\n\n`any`（就是 `interface{}`）可以装任何值，相当于 TS 的 `unknown`：取出具体类型前必须先断言。\n\n```go\nvar v any = 42\nn, ok := v.(int)     // 42 true；类型不对时 ok 为 false\ns := v.(string)      // 不带 ok 的写法：类型不对直接 panic\n\nswitch x := v.(type) { // 类型 switch\ncase int:\n\tfmt.Println(\"整数\", x+1)\ncase string:\n\tfmt.Println(\"字符串\", len(x))\ndefault:\n\tfmt.Println(\"其他类型\")\n}\n```\n\n**接口值里有什么**\n\n接口变量内部存了两样东西：动态类型 + 动态值。只有两者都为空时它才 `== nil`。之前讲过的“返回了一个值为 nil 的 `*MyError`，结果 `err != nil`”就是这个原因：返回错误时，没有错误就直接 `return nil`。",
+      "compare": [
+        {
+          "note": "TS 和 Go 都是“结构化类型”：看形状不看名字。区别在于 TS 比较字段和方法，Go 的接口只看方法。",
+          "ts": "interface Shape {\n  area(): number;\n}\n\nclass Rect {           // 不写 implements 也可以\n  constructor(public w: number, public h: number) {}\n  area() { return this.w * this.h; }\n}\n\nconst s: Shape = new Rect(3, 4);\nconst plain: Shape = { area: () =\u003e 1 }; // 对象字面量也行",
+          "go": "type Shape interface {\n\tArea() float64\n}\n\ntype Rect struct{ W, H float64 }\n\nfunc (r Rect) Area() float64 { return r.W * r.H }\n\nvar s Shape = Rect{W: 3, H: 4} // 只要有 Area() float64 方法就行"
+        },
+        {
+          "note": "`unknown` 和 `any`：",
+          "ts": "function describe(v: unknown) {\n  if (typeof v === \"number\") return v + 1;\n  if (typeof v === \"string\") return v.length;\n  return null;\n}",
+          "go": "func describe(v any) any {\n\tswitch x := v.(type) {\n\tcase int:\n\t\treturn x + 1\n\tcase string:\n\t\treturn len(x)\n\t}\n\treturn nil\n}"
+        }
+      ],
+      "compareNote": "TS 的接口只在编译期存在，运行时被擦除；Go 的接口值在运行时带着类型信息，所以才能做类型断言。",
+      "pitfalls": "- 方法是指针接收者时，只有指针实现了接口：`func (r *Rect) Area()` 之后，`var s Shape = Rect{}` 编译失败，要写 `\u0026Rect{}`（之前讲方法集时细讲过）。\n- 不带 ok 的类型断言 `v.(string)` 类型不对会 panic，不确定时用 `x, ok := v.(T)`。\n- 不要一上来就为每个结构体定义接口；等真的需要多种实现（比如测试替身）时，再在使用方定义一个小接口。\n- 把一个值为 nil 的指针赋给接口，接口本身不是 nil。\n- `any` 用多了就失去了类型检查，和 TS 里滥用 `any` 一样；能用具体类型或泛型就别用 `any`。",
+      "syntax": [
+        "interface-def",
+        "interface-impl",
+        "any",
+        "type-assert",
+        "type-switch"
+      ],
+      "tasks": [
+        {
+          "id": "learn-11-1",
+          "title": "形状接口：多态求面积",
+          "desc": "已经定义好：\n\n```go\ntype Shape interface {\n\tArea() float64\n}\n```\n\n1. 定义 `Rect{W, H float64}` 和 `Circle{R float64}`，让它们都实现 `Shape`（圆的面积用 `math.Pi * r * r`）。\n2. 实现 `TotalArea(shapes []Shape) float64`，返回所有形状面积之和。\n3. 给 `Rect` 实现 `String() string`，返回 `Rect(3x4)` 这样的格式（`%g` 格式化浮点数），这样 `fmt.Sprint(r)` 会自动用它。",
+          "starter": "package main\n\ntype Shape interface {\n\tArea() float64\n}\n\ntype Rect struct{ W, H float64 }\n\ntype Circle struct{ R float64 }\n\nfunc (r Rect) Area() float64 { return 0 } // TODO\n\nfunc (c Circle) Area() float64 { return 0 } // TODO\n\nfunc TotalArea(shapes []Shape) float64 {\n\ttotal := 0.0\n\treturn total\n}\n",
+          "solution": "package main\n\nimport (\n\t\"fmt\"\n\t\"math\"\n)\n\ntype Shape interface {\n\tArea() float64\n}\n\ntype Rect struct{ W, H float64 }\n\ntype Circle struct{ R float64 }\n\nfunc (r Rect) Area() float64 { return r.W * r.H }\n\nfunc (c Circle) Area() float64 { return math.Pi * c.R * c.R }\n\nfunc (r Rect) String() string { return fmt.Sprintf(\"Rect(%gx%g)\", r.W, r.H) }\n\nfunc TotalArea(shapes []Shape) float64 {\n\ttotal := 0.0\n\tfor _, s := range shapes {\n\t\ttotal += s.Area()\n\t}\n\treturn total\n}\n",
+          "test": "package main\n\nimport (\n\t\"fmt\"\n\t\"math\"\n\t\"testing\"\n)\n\nfunc TestAreas(t *testing.T) {\n\tif got := (Rect{W: 3, H: 4}).Area(); got != 12 {\n\t\tt.Errorf(\"Rect{3, 4}.Area() = %v，期望 12\", got)\n\t}\n\tif got := (Circle{R: 2}).Area(); math.Abs(got-4*math.Pi) \u003e 1e-9 {\n\t\tt.Errorf(\"Circle{2}.Area() = %v，期望 %v\", got, 4*math.Pi)\n\t}\n}\n\nfunc TestTotalArea(t *testing.T) {\n\tshapes := []Shape{Rect{W: 2, H: 5}, Circle{R: 1}, Rect{W: 1, H: 1}}\n\twant := 10 + math.Pi + 1\n\tif got := TotalArea(shapes); math.Abs(got-want) \u003e 1e-9 {\n\t\tt.Fatalf(\"TotalArea = %v，期望 %v\", got, want)\n\t}\n\tif got := TotalArea(nil); got != 0 {\n\t\tt.Fatalf(\"TotalArea(nil) = %v，期望 0\", got)\n\t}\n}\n\nfunc TestRectString(t *testing.T) {\n\tif got := fmt.Sprint(Rect{W: 3, H: 4.5}); got != \"Rect(3x4.5)\" {\n\t\tt.Fatalf(\"fmt.Sprint(Rect{3, 4.5}) = %q，期望 \\\"Rect(3x4.5)\\\"\", got)\n\t}\n}\n",
+          "explain": "**思路**\n\n给两个结构体分别写 `Area() float64` 方法，它们就自动满足 `Shape`；`TotalArea` 只依赖接口，不关心具体是哪种形状。\n\n**代码讲解**\n\n1. `func (r Rect) Area() float64`：值接收者，所以 `Rect` 和 `*Rect` 都实现了 `Shape`。\n2. `[]Shape{Rect{...}, Circle{...}}`：接口切片里可以混放不同的具体类型。\n3. `s.Area()` 在运行时根据接口值里存的动态类型调用对应的方法（动态派发）。\n4. `String() string` 满足 `fmt.Stringer`，`fmt` 打印时会优先调用它；`%g` 会去掉多余的 0。\n\n**易错点**\n\n- 浮点数不要用 `==` 比较计算结果，测试里用差值小于 `1e-9` 判断。\n- 如果把 `Area` 写成指针接收者，`[]Shape{Rect{...}}` 会编译失败。",
+          "syntax": [
+            "short-var",
+            "range-slice",
+            "struct",
+            "method-value",
+            "interface-def",
+            "interface-impl",
+            "fmt"
+          ]
+        },
+        {
+          "id": "learn-11-2",
+          "title": "类型 switch：处理任意 JSON 值",
+          "desc": "`encoding/json` 把 JSON 解码到 `any` 时，会得到这些 Go 类型：`nil`、`bool`、`float64`、`string`、`[]any`、`map[string]any`。\n\n实现 `Kind(v any) string`，返回值对应的 JSON 类型名：\n\n| Go 值 | 返回 |\n| --- | --- |\n| `nil` | `\"null\"` |\n| `bool` | `\"boolean\"` |\n| `float64` | `\"number\"` |\n| `string` | `\"string\"` |\n| `[]any` | `\"array\"` |\n| `map[string]any` | `\"object\"` |\n| 其他 | `\"unknown\"` |\n\n再实现 `CountStrings(v any) int`：递归统计 `v` 里一共有多少个 `string` 值（数组和对象要往里找，对象只统计值不统计键）。",
+          "starter": "package main\n\nfunc Kind(v any) string {\n\treturn \"unknown\"\n}\n\nfunc CountStrings(v any) int {\n\treturn 0\n}\n",
+          "solution": "package main\n\nfunc Kind(v any) string {\n\tswitch v.(type) {\n\tcase nil:\n\t\treturn \"null\"\n\tcase bool:\n\t\treturn \"boolean\"\n\tcase float64:\n\t\treturn \"number\"\n\tcase string:\n\t\treturn \"string\"\n\tcase []any:\n\t\treturn \"array\"\n\tcase map[string]any:\n\t\treturn \"object\"\n\t}\n\treturn \"unknown\"\n}\n\nfunc CountStrings(v any) int {\n\tswitch x := v.(type) {\n\tcase string:\n\t\treturn 1\n\tcase []any:\n\t\tn := 0\n\t\tfor _, e := range x {\n\t\t\tn += CountStrings(e)\n\t\t}\n\t\treturn n\n\tcase map[string]any:\n\t\tn := 0\n\t\tfor _, e := range x {\n\t\t\tn += CountStrings(e)\n\t\t}\n\t\treturn n\n\t}\n\treturn 0\n}\n",
+          "test": "package main\n\nimport (\n\t\"encoding/json\"\n\t\"testing\"\n)\n\nfunc TestKind(t *testing.T) {\n\tcases := []struct {\n\t\tin   any\n\t\twant string\n\t}{\n\t\t{nil, \"null\"},\n\t\t{true, \"boolean\"},\n\t\t{3.5, \"number\"},\n\t\t{\"hi\", \"string\"},\n\t\t{[]any{1.0}, \"array\"},\n\t\t{map[string]any{\"a\": 1.0}, \"object\"},\n\t\t{42, \"unknown\"},\n\t}\n\tfor _, c := range cases {\n\t\tif got := Kind(c.in); got != c.want {\n\t\t\tt.Errorf(\"Kind(%#v) = %q，期望 %q\", c.in, got, c.want)\n\t\t}\n\t}\n}\n\nfunc TestCountStrings(t *testing.T) {\n\tvar v any\n\tdata := `{\"name\": \"bo\", \"tags\": [\"go\", \"ts\", 1, null], \"meta\": {\"city\": \"SG\", \"age\": 18, \"ok\": true}}`\n\tif err := json.Unmarshal([]byte(data), \u0026v); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif got := CountStrings(v); got != 4 {\n\t\tt.Fatalf(\"CountStrings = %d，期望 4（bo、go、ts、SG）\", got)\n\t}\n\tif got := CountStrings(\"x\"); got != 1 {\n\t\tt.Fatalf(\"CountStrings(\\\"x\\\") = %d，期望 1\", got)\n\t}\n}\n",
+          "explain": "**思路**\n\n`switch x := v.(type)` 按动态类型分支；数组和对象分支里递归处理每个元素。\n\n**代码讲解**\n\n1. `switch v.(type)`：只需要判断类型、不需要用值时，可以不写 `x :=`。\n2. `case nil` 匹配的是“接口本身为 nil”。\n3. 在 `case []any:` 分支里，`x` 的类型就是 `[]any`，可以直接 range；类似 TS 的类型收窄。\n4. `json.Unmarshal` 到 `any` 时，所有数字都是 `float64`，所以 `42`（int）返回 `\"unknown\"`。\n\n**易错点**\n\n- 多个类型写在同一个 case（`case []any, map[string]any:`）时，`x` 的类型仍然是 `any`，不能直接 range。",
+          "syntax": [
+            "short-var",
+            "range-slice",
+            "range-map",
+            "map",
+            "any",
+            "type-switch"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-12",
+      "no": 12,
+      "title": "错误处理进阶：包装、errors.Is / As",
+      "summary": "用 %w 给错误加上下文、哨兵错误、自定义错误类型，以及在 API 里把错误映射成 HTTP 状态码。",
+      "body": "第 6 课学了 `(值, error)`。真实项目里还有三个问题：错误发生在哪一层？是哪一种错误？怎么告诉调用方？\n\n**1. 用 %w 包装：加上下文，保留原错误**\n\n```go\nfunc loadConfig(path string) error {\n\tdata, err := os.ReadFile(path)\n\tif err != nil {\n\t\treturn fmt.Errorf(\"load config %s: %w\", path, err)\n\t}\n\t_ = data\n\treturn nil\n}\n// 打印出来：load config app.yaml: open app.yaml: no such file or directory\n```\n\n`%w` 和 `%v` 打印效果一样，但 `%w` 会把原错误“包”在里面，后面还能取出来判断。\n\n**2. 哨兵错误 + errors.Is：判断是不是某个特定错误**\n\n```go\nvar ErrNotFound = errors.New(\"not found\") // 包级别变量，惯例以 Err 开头\n\nfunc findUser(id int) (*User, error) {\n\treturn nil, fmt.Errorf(\"find user %d: %w\", id, ErrNotFound)\n}\n\n_, err := findUser(1)\nif errors.Is(err, ErrNotFound) { // 会沿着包装链一层层往里找\n\t// 返回 404\n}\n```\n\n不要用 `err == ErrNotFound`：包装过一层就不相等了。也不要比较 `err.Error()` 的字符串。\n\n**3. 自定义错误类型 + errors.As：需要携带更多信息时**\n\n```go\ntype ValidationError struct {\n\tField string\n\tMsg   string\n}\n\nfunc (e *ValidationError) Error() string { return e.Field + \": \" + e.Msg }\n\nerr := fmt.Errorf(\"create user: %w\", \u0026ValidationError{Field: \"email\", Msg: \"invalid\"})\n\nvar ve *ValidationError\nif errors.As(err, \u0026ve) { // 找到链上第一个 *ValidationError，赋给 ve\n\tfmt.Println(ve.Field) // email\n}\n```\n\nGo 1.26 新增了泛型版本 `errors.AsType[*ValidationError](err)`，直接返回 `(ve, ok)`，不用先声明变量；本站的练习按 Go 1.24 编写，所以仍然用 `errors.As`。\n\n**4. 处理原则**\n\n- 每个错误只处理一次：要么记录日志，要么往上返回，不要两样都做（否则同一个错误打好几遍日志）。\n- 往上返回时用 `%w` 加一句“我在做什么”，最终的错误信息读起来像一条调用链。\n- 在系统边界（HTTP handler）把错误翻译成状态码和对外的消息，内部细节只写日志，不要原样返回给客户端。\n- `errors.Join(err1, err2)`（Go 1.20+）可以把多个错误合成一个，`errors.Is` 对其中任何一个都成立。",
+      "compare": [
+        {
+          "note": "TS 用异常类型区分错误，`instanceof` 判断；Go 用 `errors.Is` / `errors.As` 沿着包装链判断。",
+          "ts": "class NotFoundError extends Error {}\n\ntry {\n  await findUser(1);\n} catch (e) {\n  if (e instanceof NotFoundError) {\n    res.status(404);\n  } else {\n    throw new Error(\"find user failed\", { cause: e }); // ES2022 cause\n  }\n}",
+          "go": "var ErrNotFound = errors.New(\"not found\")\n\nu, err := findUser(1)\nif errors.Is(err, ErrNotFound) {\n\tw.WriteHeader(http.StatusNotFound)\n} else if err != nil {\n\treturn fmt.Errorf(\"find user: %w\", err) // %w 相当于 cause\n}\n_ = u"
+        },
+        {
+          "note": "带字段的错误：",
+          "ts": "class ValidationError extends Error {\n  constructor(public field: string, msg: string) { super(msg); }\n}\nif (e instanceof ValidationError) console.log(e.field);",
+          "go": "type ValidationError struct{ Field, Msg string }\n\nfunc (e *ValidationError) Error() string { return e.Field + \": \" + e.Msg }\n\nvar ve *ValidationError\nif errors.As(err, \u0026ve) {\n\tfmt.Println(ve.Field)\n}"
+        }
+      ],
+      "pitfalls": "- 用 `%v` 包装会丢掉原错误，之后 `errors.Is` 就找不到了；需要让调用方判断的就用 `%w`。\n- `errors.As` 的第二个参数要传**指针的地址**：`var ve *ValidationError; errors.As(err, \u0026ve)`，写成 `errors.As(err, ve)` 会 panic。\n- 自定义错误类型的方法用指针接收者时，返回时要返回 `\u0026ValidationError{...}`，判断时也用 `*ValidationError`。\n- 函数返回 `error` 接口时，“没有错误”就写 `return nil`，不要返回一个值为 nil 的 `*ValidationError` 变量（会得到一个非 nil 的接口）。\n- 把内部错误信息（SQL 语句、文件路径）直接返回给 API 客户端是安全隐患。",
+      "syntax": [
+        "error-basic",
+        "error-wrap",
+        "error-type",
+        "panic-recover"
+      ],
+      "tasks": [
+        {
+          "id": "learn-12-1",
+          "title": "把错误映射成 HTTP 状态码",
+          "desc": "写一个小的用户仓库和错误映射：\n\n```go\nvar ErrNotFound = errors.New(\"not found\")\n\ntype ValidationError struct {\n\tField string\n\tMsg   string\n}\n\nfunc (e *ValidationError) Error() string { return e.Field + \": \" + e.Msg }\n```\n\n1. `(s *Store) Get(id int) (string, error)`：存在时返回用户名；`id \u003c= 0` 返回 `\u0026ValidationError{Field: \"id\", Msg: \"must be positive\"}`；不存在时返回**包装过**的 `ErrNotFound`，信息形如 `user 42: not found`。\n2. `StatusCode(err error) int`：\n   - `nil` → `200`\n   - 链上有 `ErrNotFound` → `404`\n   - 链上有 `*ValidationError` → `400`\n   - 其他 → `500`",
+          "starter": "package main\n\nimport (\n\t\"errors\"\n\t\"fmt\"\n\t\"net/http\"\n)\n\nvar ErrNotFound = errors.New(\"not found\")\n\ntype ValidationError struct {\n\tField string\n\tMsg   string\n}\n\nfunc (e *ValidationError) Error() string { return e.Field + \": \" + e.Msg }\n\ntype Store struct {\n\tusers map[int]string\n}\n\nfunc (s *Store) Get(id int) (string, error) {\n\tname, ok := s.users[id]\n\tif !ok {\n\t\treturn \"\", fmt.Errorf(\"user %d: %v\", id, ErrNotFound) // TODO\n\t}\n\treturn name, nil\n}\n\nfunc StatusCode(err error) int {\n\tif err == ErrNotFound { // TODO\n\t\treturn http.StatusNotFound\n\t}\n\treturn http.StatusOK\n}\n",
+          "solution": "package main\n\nimport (\n\t\"errors\"\n\t\"fmt\"\n\t\"net/http\"\n)\n\nvar ErrNotFound = errors.New(\"not found\")\n\ntype ValidationError struct {\n\tField string\n\tMsg   string\n}\n\nfunc (e *ValidationError) Error() string { return e.Field + \": \" + e.Msg }\n\ntype Store struct {\n\tusers map[int]string\n}\n\nfunc (s *Store) Get(id int) (string, error) {\n\tif id \u003c= 0 {\n\t\treturn \"\", \u0026ValidationError{Field: \"id\", Msg: \"must be positive\"}\n\t}\n\tname, ok := s.users[id]\n\tif !ok {\n\t\treturn \"\", fmt.Errorf(\"user %d: %w\", id, ErrNotFound)\n\t}\n\treturn name, nil\n}\n\nfunc StatusCode(err error) int {\n\tvar ve *ValidationError\n\tswitch {\n\tcase err == nil:\n\t\treturn http.StatusOK\n\tcase errors.Is(err, ErrNotFound):\n\t\treturn http.StatusNotFound\n\tcase errors.As(err, \u0026ve):\n\t\treturn http.StatusBadRequest\n\t}\n\treturn http.StatusInternalServerError\n}\n",
+          "test": "package main\n\nimport (\n\t\"errors\"\n\t\"fmt\"\n\t\"testing\"\n)\n\nfunc TestStoreGet(t *testing.T) {\n\ts := \u0026Store{users: map[int]string{1: \"bo\"}}\n\tif name, err := s.Get(1); err != nil || name != \"bo\" {\n\t\tt.Fatalf(\"Get(1) = %q, %v，期望 \\\"bo\\\", nil\", name, err)\n\t}\n\t_, err := s.Get(42)\n\tif !errors.Is(err, ErrNotFound) {\n\t\tt.Fatalf(\"Get(42) 的错误应该包装 ErrNotFound，得到 %v\", err)\n\t}\n\tif err.Error() != \"user 42: not found\" {\n\t\tt.Fatalf(\"错误信息是 %q，期望 \\\"user 42: not found\\\"\", err.Error())\n\t}\n\t_, err = s.Get(-1)\n\tvar ve *ValidationError\n\tif !errors.As(err, \u0026ve) || ve.Field != \"id\" {\n\t\tt.Fatalf(\"Get(-1) 应该返回 Field 为 id 的 *ValidationError，得到 %v\", err)\n\t}\n}\n\nfunc TestStatusCode(t *testing.T) {\n\tcases := []struct {\n\t\terr  error\n\t\twant int\n\t}{\n\t\t{nil, 200},\n\t\t{ErrNotFound, 404},\n\t\t{fmt.Errorf(\"handler: %w\", fmt.Errorf(\"user 1: %w\", ErrNotFound)), 404},\n\t\t{\u0026ValidationError{Field: \"name\", Msg: \"required\"}, 400},\n\t\t{fmt.Errorf(\"create: %w\", \u0026ValidationError{Field: \"email\", Msg: \"bad\"}), 400},\n\t\t{errors.New(\"db down\"), 500},\n\t\t{errors.Join(errors.New(\"x\"), ErrNotFound), 404},\n\t}\n\tfor _, c := range cases {\n\t\tif got := StatusCode(c.err); got != c.want {\n\t\t\tt.Errorf(\"StatusCode(%v) = %d，期望 %d\", c.err, got, c.want)\n\t\t}\n\t}\n}\n",
+          "explain": "**思路**\n\n`Get` 负责产生“带上下文、可判断”的错误；`StatusCode` 在边界上用 `errors.Is` / `errors.As` 判断错误种类。\n\n**代码讲解**\n\n1. `\u0026ValidationError{...}`：`Error()` 是指针接收者，所以返回指针，它才满足 `error` 接口。\n2. `fmt.Errorf(\"user %d: %w\", id, ErrNotFound)`：信息里带上 id，同时保留 `ErrNotFound` 供判断。\n3. `errors.Is(err, ErrNotFound)` 会逐层调用 `Unwrap` 查找，嵌套两层、`errors.Join` 合并的都能找到。\n4. `errors.As(err, \u0026ve)`：找到链上第一个 `*ValidationError` 就返回 true，并把它赋给 `ve`。\n5. `http.StatusOK` 等常量比直接写 200 更易读。\n\n**易错点**\n\n- 起始代码用 `%v` 包装、用 `==` 比较，只要包装过一层就判断不出来了。",
+          "syntax": [
+            "short-var",
+            "var-zero",
+            "pointer",
+            "ptr-ptr",
+            "switch-true",
+            "multi-return",
+            "map",
+            "map-commaok",
+            "struct",
+            "struct-literal",
+            "method-ptr",
+            "interface-impl",
+            "error-basic",
+            "error-wrap",
+            "error-type",
+            "fmt",
+            "http"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-13",
+      "no": 13,
+      "title": "包与模块：go mod init",
+      "summary": "一个目录一个包、首字母大写才导出、go.mod 管理依赖，以及后端项目常见的目录结构。",
+      "body": "**包（package）：一个目录就是一个包**\n\n- 同一个目录下的所有 `.go` 文件必须声明同一个包名，它们之间可以直接互相访问，不需要 import。\n- 包名一般和目录名相同，用简短的小写单词：`user`、`config`、`httpapi`，不要用 `utils`、`common` 这种什么都往里放的名字。\n- 导入路径是“模块路径 + 目录”，使用时用包名做前缀：`user.New()`。\n\n**导出规则：首字母大写**\n\n```go\npackage user\n\ntype User struct {   // 大写：其他包可以用 user.User\n\tName string       // 大写字段：其他包能访问，JSON 也能序列化\n\tpassword string   // 小写：只有 user 包内部能访问\n}\n\nfunc New(name string) *User { ... } // 导出\nfunc hash(p string) string { ... }  // 包内私有\n```\n\nGo 没有 `public` / `private` / `export` 关键字，可见性只看首字母，粒度是**包**而不是类型。\n\n**模块（module）：一个项目一个 go.mod**\n\n```bash\nmkdir todo-api \u0026\u0026 cd todo-api\ngo mod init github.com/you/todo-api   # 模块路径，通常就是仓库地址\n```\n\n生成的 `go.mod`：\n\n```text\nmodule github.com/you/todo-api\n\ngo 1.24\n```\n\n- `module` 那一行是模块路径，项目内部的包都以它为前缀导入：`github.com/you/todo-api/internal/user`。\n- `go` 那一行声明代码使用的语言版本，它决定了语言语义（比如 1.22 的循环变量规则），之前讲过。\n\n**依赖管理**\n\n```bash\ngo get github.com/google/uuid@latest  # 添加或升级依赖，写进 go.mod 和 go.sum\ngo mod tidy                           # 根据代码里实际的 import 增删依赖（提交前跑一次）\ngo list -m all                        # 查看所有依赖\n```\n\n- `go.mod` 记录直接依赖和版本，`go.sum` 记录校验和，两个文件都要提交到 git。\n- 没有 `node_modules`：依赖下载到全局缓存（`$GOPATH/pkg/mod`），同一个版本所有项目共享。\n- 不需要 `package.json` 的 scripts；`go build`、`go test ./...`、`go vet ./...` 就是全部。\n\n**internal 目录**\n\n放在 `internal/` 下面的包只能被它的父目录及子目录导入，别的模块导入会编译失败。用它放不想被外部依赖的实现细节。\n\n**一个小型后端项目常见的结构**\n\n```text\ntodo-api/\n  go.mod\n  cmd/server/main.go        // 入口：读配置、组装依赖、启动 HTTP 服务\n  internal/todo/todo.go     // 领域模型和业务逻辑\n  internal/todo/store.go    // 存储（数据库）\n  internal/httpapi/handler.go // HTTP 处理函数\n```\n\n小项目一开始把所有文件放在根目录的 `package main` 里也完全可以，等代码多了再拆包。不要照搬复杂的分层模板。\n\n**init 函数**\n\n每个包可以有 `func init()`，在包被导入时自动执行一次。它会让程序的初始化顺序变得隐晦，业务代码尽量不用，显式地在 `main` 里初始化。",
+      "compare": [
+        {
+          "note": "模块和依赖：",
+          "ts": "// package.json\n// {\n//   \"name\": \"todo-api\",\n//   \"dependencies\": { \"zod\": \"^3.23.0\" }\n// }\n// npm install zod  → node_modules/ + package-lock.json\nimport { z } from \"zod\";\nimport { createUser } from \"./user/service\"; // 相对路径",
+          "go": "// go.mod\n// module github.com/you/todo-api\n// go 1.24\n// require github.com/google/uuid v1.6.0\n// go get github.com/google/uuid → 全局缓存 + go.sum\nimport (\n\t\"github.com/google/uuid\"\n\t\"github.com/you/todo-api/internal/user\" // 完整导入路径，没有相对路径\n)"
+        },
+        {
+          "note": "导出：",
+          "ts": "export function createUser() {}   // 显式 export\nfunction hashPassword() {}        // 不 export 就是模块私有\nexport class User { private password = \"\"; }",
+          "go": "func CreateUser() {}       // 大写开头 = 导出\nfunc hashPassword() {}     // 小写开头 = 包私有\n\ntype User struct {\n\tpassword string // 字段同理\n}"
+        }
+      ],
+      "compareNote": "TS 的私有粒度是文件（模块）和类；Go 是整个包（同一目录的所有文件共享私有成员）。",
+      "pitfalls": "- 两个包互相 import（循环依赖）是编译错误，说明包的职责划分有问题，通常要把公共部分抽到第三个包里。\n- 同一个目录里不能有两个不同的包名（`_test` 后缀的外部测试包除外）。\n- 结构体字段小写开头时，`encoding/json` 看不到它，序列化结果里就没有这个字段，新手经常以为是 JSON 库的 bug。\n- 改了 import 之后忘记 `go mod tidy`，CI 上会报 `missing go.sum entry`。\n- 导入路径必须是完整路径，`import \"./user\"` 不能用。",
+      "practice": "在自己电脑上搭一个两包的小模块：\n\n1. 新建目录 `greet-app`，执行 `go mod init example.com/greet-app`。\n2. 新建 `internal/greet/greet.go`，包名 `greet`，导出函数 `Hello(name string) string`，内部调用一个**小写**的辅助函数 `normalize(name string) string`（去掉首尾空白，空字符串换成 `Gopher`）。\n3. 在根目录写 `main.go`，导入 `example.com/greet-app/internal/greet`，打印 `greet.Hello(\"  Bo \")`。\n4. 在 `main.go` 里试着调用 `greet.normalize(\"x\")`，看看编译器怎么说。\n5. 执行 `go get github.com/google/uuid@latest`，在 `main.go` 里打印 `uuid.NewString()`，然后看看 `go.mod` 和 `go.sum` 发生了什么变化。",
+      "practiceAnswer": "目录结构：\n\n```text\ngreet-app/\n  go.mod\n  main.go\n  internal/greet/greet.go\n```\n\n`internal/greet/greet.go`：\n\n```go\npackage greet\n\nimport \"strings\"\n\nfunc Hello(name string) string {\n\treturn \"Hello, \" + normalize(name) + \"!\"\n}\n\nfunc normalize(name string) string {\n\tname = strings.TrimSpace(name)\n\tif name == \"\" {\n\t\treturn \"Gopher\"\n\t}\n\treturn name\n}\n```\n\n`main.go`：\n\n```go\npackage main\n\nimport (\n\t\"fmt\"\n\n\t\"example.com/greet-app/internal/greet\"\n\t\"github.com/google/uuid\"\n)\n\nfunc main() {\n\tfmt.Println(greet.Hello(\"  Bo \")) // Hello, Bo!\n\tfmt.Println(uuid.NewString())\n\t// greet.normalize(\"x\") // 编译错误：undefined: greet.normalize（小写，未导出）\n}\n```\n\n```bash\ngo get github.com/google/uuid@latest\ngo run .\n```\n\n`go.mod` 多了一行 `require github.com/google/uuid v1.x.x`，同时生成了记录校验和的 `go.sum`。Go 1.27 起标准库也有了 `uuid` 包（`import \"uuid\"`，需要 go.mod 声明 `go 1.27`），新项目可以不再引入这个第三方依赖。",
+      "syntax": [],
+      "tasks": []
+    },
+    {
+      "id": "learn-14",
+      "no": 14,
+      "title": "泛型入门",
+      "summary": "类型参数、any / comparable 约束、自定义约束，以及什么时候该用泛型（Go 1.18+）。",
+      "body": "Go 1.18 加入了泛型。写法和 TS 很像，只是类型参数用方括号。\n\n**泛型函数**\n\n```go\nfunc Map[T, U any](s []T, f func(T) U) []U {\n\tout := make([]U, 0, len(s))\n\tfor _, v := range s {\n\t\tout = append(out, f(v))\n\t}\n\treturn out\n}\n\nnames := Map([]int{1, 2}, strconv.Itoa) // 类型参数自动推导：T=int, U=string\n```\n\n**约束：类型参数能做什么**\n\n- `any`：任何类型，但只能做所有类型都支持的操作（赋值、传参）。\n- `comparable`：可以用 `==` / `!=` 比较，map 的键也要求这个。\n- `cmp.Ordered`（Go 1.21+）：可以用 `\u003c` `\u003e` 比较的类型（整数、浮点数、字符串）。\n- 自定义约束：接口里写类型集合。\n\n```go\nfunc Contains[T comparable](s []T, v T) bool {\n\tfor _, x := range s {\n\t\tif x == v {\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\ntype Number interface {\n\t~int | ~int64 | ~float64 // ~int 表示“底层类型是 int 的所有类型”，包括 type Celsius int\n}\n\nfunc Sum[T Number](nums []T) T {\n\tvar total T // 零值\n\tfor _, n := range nums {\n\t\ttotal += n\n\t}\n\treturn total\n}\n```\n\n**泛型类型**\n\n```go\ntype Stack[T any] struct {\n\titems []T\n}\n\nfunc (s *Stack[T]) Push(v T) { s.items = append(s.items, v) }\n\nfunc (s *Stack[T]) Pop() (T, bool) {\n\tvar zero T\n\tif len(s.items) == 0 {\n\t\treturn zero, false\n\t}\n\tv := s.items[len(s.items)-1]\n\ts.items = s.items[:len(s.items)-1]\n\treturn v, true\n}\n\nvar st Stack[string]\nst.Push(\"a\")\n```\n\n**版本说明**\n\n- Go 1.18–1.26：方法不能有自己的类型参数，只能用所属类型的类型参数（上面的 `Stack[T]`）。\n- Go 1.27 起允许**泛型方法**，例如 `func (r *Rand) N[I intType](n I) I`；接口里的方法仍然不能带类型参数。本站的练习按 Go 1.24 编写，不使用这个特性。\n\n**什么时候用**\n\n标准库的 `slices`、`maps` 包就是泛型的好例子。业务代码里，当你发现在为 `[]int`、`[]string` 写几乎一样的函数时再用泛型；只是为了“通用”而把所有东西都泛型化，会让代码更难读。需要不同行为时，接口通常比泛型更合适。",
+      "compare": [
+        {
+          "note": "语法对照：尖括号换成方括号，约束写在类型参数后面。",
+          "ts": "function map\u003cT, U\u003e(s: T[], f: (v: T) =\u003e U): U[] {\n  return s.map(f);\n}\n\nfunction contains\u003cT\u003e(s: T[], v: T): boolean {\n  return s.includes(v);\n}\n\nclass Stack\u003cT\u003e {\n  private items: T[] = [];\n  push(v: T) { this.items.push(v); }\n}",
+          "go": "func Map[T, U any](s []T, f func(T) U) []U {\n\tout := make([]U, 0, len(s))\n\tfor _, v := range s {\n\t\tout = append(out, f(v))\n\t}\n\treturn out\n}\n\nfunc Contains[T comparable](s []T, v T) bool {\n\treturn slices.Contains(s, v)\n}\n\ntype Stack[T any] struct{ items []T }\n\nfunc (s *Stack[T]) Push(v T) { s.items = append(s.items, v) }"
+        },
+        {
+          "note": "约束：TS 用 `extends`；Go 用接口（可以包含类型集合）。",
+          "ts": "function sum\u003cT extends number | bigint\u003e(xs: T[]) { /* ... */ }\nfunction longest\u003cT extends { length: number }\u003e(a: T, b: T) {\n  return a.length \u003e= b.length ? a : b;\n}",
+          "go": "type Number interface{ ~int | ~int64 | ~float64 }\n\nfunc Sum[T Number](xs []T) T {\n\tvar t T\n\tfor _, x := range xs {\n\t\tt += x\n\t}\n\treturn t\n}"
+        }
+      ],
+      "compareNote": "TS 的泛型在编译后被擦除；Go 的泛型在编译期为不同的类型形状生成代码，运行时没有类型检查的开销。",
+      "pitfalls": "- 泛型函数里不能对 `any` 类型的值用 `==`、`+`、`\u003c`，要换成 `comparable`、`cmp.Ordered` 或自定义约束。\n- 返回“空值”时写 `var zero T; return zero`，不能写 `return nil`（T 不一定能是 nil）。\n- 带 `|` 的类型集合接口只能当约束用，不能当普通的变量类型。\n- 1.27 之前方法不能声明新的类型参数，写成 `func (s *Stack[T]) Map[U any](...)` 会编译失败，要改成普通函数 `Map[T, U any](s *Stack[T], ...)`。\n- 类型推导不出来时要显式写：`Zero[int]()`。",
+      "syntax": [
+        "generics",
+        "constraint",
+        "sort-slices"
+      ],
+      "tasks": [
+        {
+          "id": "learn-14-1",
+          "title": "泛型工具函数：Map、Filter、Reduce",
+          "desc": "实现三个泛型函数：\n\n```go\nfunc Map[T, U any](s []T, f func(T) U) []U\nfunc Filter[T any](s []T, keep func(T) bool) []T\nfunc Reduce[T, A any](s []T, init A, f func(A, T) A) A\n```\n\n- `Map` 对每个元素调用 `f`，返回结果组成的新切片（长度与 `s` 相同）。\n- `Filter` 返回 `keep` 为 true 的元素组成的新切片。\n- `Reduce` 从 `init` 开始，依次用 `f(acc, v)` 累积，返回最终结果。\n\n它们和 JS 的 `map` / `filter` / `reduce` 行为一致。",
+          "starter": "package main\n\nfunc Map[T, U any](s []T, f func(T) U) []U {\n\treturn nil // TODO\n}\n\nfunc Filter[T any](s []T, keep func(T) bool) []T {\n\treturn s // TODO\n}\n\nfunc Reduce[T, A any](s []T, init A, f func(A, T) A) A {\n\tacc := init\n\treturn acc\n}\n",
+          "solution": "package main\n\nfunc Map[T, U any](s []T, f func(T) U) []U {\n\tout := make([]U, 0, len(s))\n\tfor _, v := range s {\n\t\tout = append(out, f(v))\n\t}\n\treturn out\n}\n\nfunc Filter[T any](s []T, keep func(T) bool) []T {\n\tvar out []T\n\tfor _, v := range s {\n\t\tif keep(v) {\n\t\t\tout = append(out, v)\n\t\t}\n\t}\n\treturn out\n}\n\nfunc Reduce[T, A any](s []T, init A, f func(A, T) A) A {\n\tacc := init\n\tfor _, v := range s {\n\t\tacc = f(acc, v)\n\t}\n\treturn acc\n}\n",
+          "test": "package main\n\nimport (\n\t\"slices\"\n\t\"strconv\"\n\t\"strings\"\n\t\"testing\"\n)\n\nfunc TestMap(t *testing.T) {\n\tgot := Map([]int{1, 2, 3}, strconv.Itoa)\n\tif !slices.Equal(got, []string{\"1\", \"2\", \"3\"}) {\n\t\tt.Fatalf(\"Map(ints, Itoa) = %q\", got)\n\t}\n\tlens := Map([]string{\"go\", \"gopher\"}, func(s string) int { return len(s) })\n\tif !slices.Equal(lens, []int{2, 6}) {\n\t\tt.Fatalf(\"Map(strings, len) = %v\", lens)\n\t}\n}\n\nfunc TestFilter(t *testing.T) {\n\tgot := Filter([]string{\"go\", \"ts\", \"gin\", \"js\"}, func(s string) bool { return strings.HasPrefix(s, \"g\") })\n\tif !slices.Equal(got, []string{\"go\", \"gin\"}) {\n\t\tt.Fatalf(\"Filter = %q，期望 [go gin]\", got)\n\t}\n}\n\nfunc TestReduce(t *testing.T) {\n\tsum := Reduce([]int{1, 2, 3, 4}, 0, func(acc, v int) int { return acc + v })\n\tif sum != 10 {\n\t\tt.Fatalf(\"求和得到 %d，期望 10\", sum)\n\t}\n\tjoined := Reduce([]int{1, 2, 3}, \"\", func(acc string, v int) string { return acc + strconv.Itoa(v) })\n\tif joined != \"123\" {\n\t\tt.Fatalf(\"拼接得到 %q，期望 \\\"123\\\"\", joined)\n\t}\n\tif got := Reduce([]int{}, 7, func(acc, v int) int { return acc + v }); got != 7 {\n\t\tt.Fatalf(\"空切片应该返回 init，得到 %d\", got)\n\t}\n}\n",
+          "explain": "**思路**\n\n和第 7 课的 `Filter` 写法一样，只是把具体类型 `int` 换成了类型参数 `T`。\n\n**代码讲解**\n\n1. `[T, U any]`：两个类型参数，约束都是 `any`；我们只对元素做传参和赋值，不需要更强的约束。\n2. `Map([]int{1, 2, 3}, strconv.Itoa)`：编译器从参数推导出 `T=int`、`U=string`，调用时不用写类型。\n3. `Reduce[T, A any]`：累加器的类型 `A` 可以和元素类型不同，比如把 `[]int` 拼成字符串。\n\n**易错点**\n\n- `Map` 里用 `make([]U, len(s))` 再 append，会得到前面一串零值加后面的结果，长度翻倍。要么 `make([]U, 0, len(s))` + append，要么 `make([]U, len(s))` + 按下标赋值。",
+          "syntax": [
+            "short-var",
+            "var-zero",
+            "range-slice",
+            "func-value",
+            "slice-make",
+            "append",
+            "any",
+            "generics"
+          ]
+        },
+        {
+          "id": "learn-14-2",
+          "title": "泛型约束：求最大值和去重",
+          "desc": "1. 实现 `MaxOf[T cmp.Ordered](s []T) (T, bool)`：返回最大元素；空切片返回零值和 `false`。\n2. 实现 `Unique[T comparable](s []T) []T`：去掉重复元素，保留每个元素**第一次出现**的位置顺序。\n\n`cmp.Ordered` 在标准库 `cmp` 包里（Go 1.21+），表示可以用 `\u003c` 比较的类型。",
+          "starter": "package main\n\nimport \"cmp\"\n\nfunc MaxOf[T cmp.Ordered](s []T) (T, bool) {\n\tvar zero T\n\tif len(s) == 0 {\n\t\treturn zero, false\n\t}\n\treturn s[0], true // TODO\n}\n\nfunc Unique[T comparable](s []T) []T {\n\treturn s // TODO\n}\n",
+          "solution": "package main\n\nimport \"cmp\"\n\nfunc MaxOf[T cmp.Ordered](s []T) (T, bool) {\n\tvar zero T\n\tif len(s) == 0 {\n\t\treturn zero, false\n\t}\n\tm := s[0]\n\tfor _, v := range s[1:] {\n\t\tif v \u003e m {\n\t\t\tm = v\n\t\t}\n\t}\n\treturn m, true\n}\n\nfunc Unique[T comparable](s []T) []T {\n\tseen := make(map[T]struct{}, len(s))\n\tout := make([]T, 0, len(s))\n\tfor _, v := range s {\n\t\tif _, ok := seen[v]; ok {\n\t\t\tcontinue\n\t\t}\n\t\tseen[v] = struct{}{}\n\t\tout = append(out, v)\n\t}\n\treturn out\n}\n",
+          "test": "package main\n\nimport (\n\t\"slices\"\n\t\"testing\"\n)\n\nfunc TestMaxOf(t *testing.T) {\n\tif m, ok := MaxOf([]int{3, 9, 2}); !ok || m != 9 {\n\t\tt.Errorf(\"MaxOf([3 9 2]) = %v, %v，期望 9, true\", m, ok)\n\t}\n\tif m, ok := MaxOf([]string{\"go\", \"zig\", \"rust\"}); !ok || m != \"zig\" {\n\t\tt.Errorf(\"MaxOf(strings) = %q, %v，期望 \\\"zig\\\", true\", m, ok)\n\t}\n\tif m, ok := MaxOf([]float64{-1.5, -0.5}); !ok || m != -0.5 {\n\t\tt.Errorf(\"MaxOf(floats) = %v, %v，期望 -0.5, true\", m, ok)\n\t}\n\tif m, ok := MaxOf([]int{}); ok || m != 0 {\n\t\tt.Errorf(\"MaxOf([]) = %v, %v，期望 0, false\", m, ok)\n\t}\n}\n\nfunc TestUnique(t *testing.T) {\n\tif got := Unique([]int{3, 1, 3, 2, 1}); !slices.Equal(got, []int{3, 1, 2}) {\n\t\tt.Errorf(\"Unique([3 1 3 2 1]) = %v，期望 [3 1 2]\", got)\n\t}\n\tif got := Unique([]string{\"a\", \"a\", \"b\"}); !slices.Equal(got, []string{\"a\", \"b\"}) {\n\t\tt.Errorf(\"Unique([a a b]) = %q，期望 [a b]\", got)\n\t}\n}\n",
+          "explain": "**思路**\n\n`MaxOf` 需要 `\u003e`，所以约束用 `cmp.Ordered`；`Unique` 要把元素当 map 的键，约束用 `comparable`。\n\n**代码讲解**\n\n1. `var zero T`：泛型里得到“任意类型的零值”的标准写法。\n2. `for _, v := range s[1:]`：从第二个元素开始比较。\n3. `map[T]struct{}`：用 map 当集合，`struct{}` 不占内存。\n4. 结果切片按遍历顺序 append，所以保留了第一次出现的顺序；直接遍历 map 的话顺序是随机的。\n\n**易错点**\n\n- 约束写成 `any` 时，`v \u003e m` 和 `map[T]` 都会编译失败，编译器会告诉你缺少哪种能力。\n\n**延伸**\n\n标准库其实已经有 `slices.Max`（空切片会 panic）和 `slices.Compact`（只去掉**相邻**的重复），可以对比一下行为差异。",
+          "syntax": [
+            "short-var",
+            "var-zero",
+            "if-init",
+            "range-slice",
+            "multi-return",
+            "slice-make",
+            "slice-expr",
+            "append",
+            "map",
+            "map-commaok",
+            "set-struct",
+            "struct-literal",
+            "generics",
+            "sort-slices"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-15",
+      "no": 15,
+      "title": "goroutine 与 channel 入门",
+      "summary": "用 go 关键字启动并发任务，用 WaitGroup 等待、用 channel 传递结果、用 Mutex 保护共享数据，用 select 做超时。",
+      "body": "**goroutine：在函数调用前加 go**\n\n```go\ngo sendEmail(user)   // 立即返回，sendEmail 在另一个 goroutine 里并发执行\ngo func() {\n\tfmt.Println(\"匿名函数也可以\")\n}()\n```\n\ngoroutine 是 Go 运行时调度的轻量级线程，初始栈只有几 KB，一个程序开几万个也没问题。`main` 函数返回时，所有 goroutine 都会被直接终止，所以需要某种方式**等它们结束**。\n\n**sync.WaitGroup：等一组 goroutine 结束**\n\n```go\nvar wg sync.WaitGroup\nfor _, url := range urls {\n\twg.Add(1)\n\tgo func() {\n\t\tdefer wg.Done()\n\t\tfetch(url) // Go 1.22+ 每轮的 url 都是新变量，可以直接在闭包里用\n\t}()\n}\nwg.Wait() // 阻塞，直到计数归零\n```\n\nGo 1.25 新增了 `wg.Go(func() { ... })`，自动处理 `Add` 和 `Done`；本站练习按 Go 1.24 编写，用 Add / Done。\n\n**channel：goroutine 之间传递数据**\n\n```go\nch := make(chan int)      // 无缓冲：发送方会阻塞，直到有接收方来取\nch2 := make(chan int, 10) // 有缓冲：缓冲区没满时发送不阻塞\n\ngo func() {\n\tch \u003c- 42              // 发送\n}()\nv := \u003c-ch                 // 接收（阻塞直到有数据）\n\nclose(ch2)                // 发送方关闭 channel，表示不会再发了\nfor v := range ch2 { }    // 一直读到 channel 被关闭且数据读完\n```\n\nGo 的格言：**不要通过共享内存来通信，而要通过通信来共享内存。**\n\n**sync.Mutex：保护共享数据**\n\n多个 goroutine 同时读写同一个变量（且至少一个在写）就是**数据竞争**，结果不可预测。要么用 channel 把数据交给一个 goroutine 管，要么加锁：\n\n```go\ntype Counter struct {\n\tmu sync.Mutex\n\tn  map[string]int\n}\n\nfunc (c *Counter) Inc(key string) {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\tc.n[key]++\n}\n```\n\n`go test -race`、`go run -race` 能检测出数据竞争，并发代码一定要用它跑一遍测试（这一课的练习就是用 `-race` 运行的）。\n\n**select：同时等多个 channel**\n\n```go\nselect {\ncase res := \u003c-results:\n\tfmt.Println(res)\ncase \u003c-time.After(2 * time.Second):\n\tfmt.Println(\"超时\")\ncase \u003c-ctx.Done(): // 请求被取消（context 是后端代码的标配）\n\treturn ctx.Err()\n}\n```\n\n在 HTTP 服务里，每个请求都已经运行在自己的 goroutine 里了；`r.Context()` 会在客户端断开时被取消，往下调用数据库、其他服务时把它传下去。",
+      "compare": [
+        {
+          "note": "TS（Node / Bun）是单线程 + 事件循环，`async` 函数在等待 I/O 时让出；Go 的 goroutine 真正并行地跑在多个 CPU 核上。",
+          "ts": "const results = await Promise.all(\n  urls.map((url) =\u003e fetch(url).then((r) =\u003e r.status)),\n);",
+          "go": "results := make([]int, len(urls))\nvar wg sync.WaitGroup\nfor i, url := range urls {\n\twg.Add(1)\n\tgo func() {\n\t\tdefer wg.Done()\n\t\tresults[i] = fetchStatus(url) // 每个 goroutine 写不同的下标，不冲突\n\t}()\n}\nwg.Wait()"
+        },
+        {
+          "note": "超时：",
+          "ts": "const res = await Promise.race([\n  work(),\n  new Promise((_, reject) =\u003e setTimeout(() =\u003e reject(new Error(\"timeout\")), 2000)),\n]);",
+          "go": "select {\ncase res := \u003c-workCh:\n\tfmt.Println(res)\ncase \u003c-time.After(2 * time.Second):\n\tfmt.Println(\"timeout\")\n}"
+        },
+        {
+          "note": "JS 单线程，`counter++` 永远不会被“打断”；Go 里多个 goroutine 同时 `counter++` 就是数据竞争，必须加锁或用 `sync/atomic`。",
+          "ts": "let counter = 0;\nawait Promise.all(items.map(async () =\u003e { counter++; })); // 安全",
+          "go": "var mu sync.Mutex\ncounter := 0\n// 每个 goroutine 里：\nmu.Lock()\ncounter++\nmu.Unlock()"
+        }
+      ],
+      "pitfalls": "- `main` 返回时不会等 goroutine 结束；用 `WaitGroup` 或 channel 等待。\n- `wg.Add(1)` 要在 `go` 语句**之前**调用，写在 goroutine 里面可能 `Wait` 先执行完。\n- 往没有接收方的无缓冲 channel 发送会永远阻塞，这样的 goroutine 永远不会退出，就是 goroutine 泄漏（Go 1.27 的 pprof 新增了 `goroutineleak` 分析帮助排查）。\n- 只能由发送方 `close` channel；向已关闭的 channel 发送、重复关闭都会 panic。\n- map 不是并发安全的，多个 goroutine 同时写会直接崩溃。\n- `sync.Mutex` 不能被拷贝，包含它的结构体要通过指针传递。",
+      "syntax": [
+        "goroutine",
+        "chan",
+        "chan-buffered",
+        "chan-close",
+        "range-chan",
+        "waitgroup",
+        "mutex",
+        "select",
+        "context"
+      ],
+      "tasks": [
+        {
+          "id": "learn-15-1",
+          "title": "并发调用：保持结果顺序",
+          "desc": "实现 `FetchAll(ids []int, fetch func(int) string) []string`：对每个 id **并发地**调用 `fetch`，等全部完成后返回结果，结果顺序必须和 `ids` 的顺序一致。\n\n测试里的 `fetch` 会等到所有调用都开始后才返回（等不到就超时报错），所以一个一个顺序调用是通不过的。",
+          "starter": "package main\n\nfunc FetchAll(ids []int, fetch func(int) string) []string {\n\tresults := make([]string, len(ids))\n\tfor i, id := range ids {\n\t\tresults[i] = fetch(id) // TODO：改成并发\n\t}\n\treturn results\n}\n",
+          "solution": "package main\n\nimport \"sync\"\n\nfunc FetchAll(ids []int, fetch func(int) string) []string {\n\tresults := make([]string, len(ids))\n\tvar wg sync.WaitGroup\n\tfor i, id := range ids {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tresults[i] = fetch(id)\n\t\t}()\n\t}\n\twg.Wait()\n\treturn results\n}\n",
+          "test": "package main\n\nimport (\n\t\"fmt\"\n\t\"slices\"\n\t\"sync\"\n\t\"testing\"\n\t\"time\"\n)\n\nfunc TestFetchAllConcurrent(t *testing.T) {\n\tids := []int{5, 3, 9, 1, 7}\n\tvar (\n\t\tmu      sync.Mutex\n\t\tstarted int\n\t\tall     = make(chan struct{})\n\t)\n\tfetch := func(id int) string {\n\t\tmu.Lock()\n\t\tstarted++\n\t\tif started == len(ids) {\n\t\t\tclose(all)\n\t\t}\n\t\tmu.Unlock()\n\t\tselect {\n\t\tcase \u003c-all:\n\t\t\treturn fmt.Sprintf(\"user-%d\", id)\n\t\tcase \u003c-time.After(300 * time.Millisecond):\n\t\t\treturn \"timeout\"\n\t\t}\n\t}\n\tgot := FetchAll(ids, fetch)\n\twant := []string{\"user-5\", \"user-3\", \"user-9\", \"user-1\", \"user-7\"}\n\tif !slices.Equal(got, want) {\n\t\tt.Fatalf(\"FetchAll = %q\\n期望 %q\\n（出现 timeout 说明调用不是并发的）\", got, want)\n\t}\n}\n\nfunc TestFetchAllEmpty(t *testing.T) {\n\tif got := FetchAll(nil, func(int) string { return \"x\" }); len(got) != 0 {\n\t\tt.Fatalf(\"空输入应该返回空切片，得到 %q\", got)\n\t}\n}\n",
+          "explain": "**思路**\n\n每个 id 启动一个 goroutine，各自把结果写到 `results[i]`；用 `WaitGroup` 等待全部完成。因为每个 goroutine 写的是不同的下标，不需要加锁，结果顺序也天然正确。\n\n**代码讲解**\n\n1. `results := make([]string, len(ids))`：提前分配好长度，goroutine 按下标写入。\n2. `wg.Add(1)` 在 `go` 之前调用，保证 `Wait` 不会提前返回。\n3. `defer wg.Done()`：即使 `fetch` panic 也会执行（虽然 panic 本身仍会让程序崩溃）。\n4. Go 1.22+ 每轮循环的 `i`、`id` 都是新变量，闭包直接捕获是安全的；更早的版本要写 `go func(i, id int) { ... }(i, id)`。\n5. `wg.Wait()` 返回后，所有写入都对当前 goroutine 可见，读取 `results` 没有数据竞争。\n\n**易错点**\n\n- 用 channel 收集结果时，接收顺序是完成的先后顺序，不是 ids 的顺序；要么带上下标，要么像这里一样按下标写。\n- 多个 goroutine `append` 到同一个切片是数据竞争，`-race` 会报错。",
+          "race": true,
+          "syntax": [
+            "short-var",
+            "var-zero",
+            "defer",
+            "range-slice",
+            "func-value",
+            "closure",
+            "slice-make",
+            "goroutine",
+            "waitgroup"
+          ]
+        },
+        {
+          "id": "learn-15-2",
+          "title": "并发安全的计数器与生产者-消费者",
+          "desc": "1. 实现并发安全的 `SafeCounter`：\n\n```go\ntype SafeCounter struct { ... }\nfunc NewSafeCounter() *SafeCounter\nfunc (c *SafeCounter) Inc(key string)\nfunc (c *SafeCounter) Get(key string) int\n```\n\n多个 goroutine 同时调用 `Inc` / `Get` 不能有数据竞争（测试用 `-race` 运行）。\n\n2. 实现 `SumSquares(nums []int, workers int) int`：启动 `workers` 个 goroutine，从一个 channel 里领取数字、计算平方，把结果发到另一个 channel，最后汇总所有平方和。",
+          "starter": "package main\n\ntype SafeCounter struct {\n\tm map[string]int\n}\n\nfunc NewSafeCounter() *SafeCounter {\n\treturn \u0026SafeCounter{m: make(map[string]int)}\n}\n\nfunc (c *SafeCounter) Inc(key string) {\n\tc.m[key]++\n}\n\nfunc (c *SafeCounter) Get(key string) int {\n\treturn c.m[key]\n}\n\nfunc SumSquares(nums []int, workers int) int {\n\tjobs := make(chan int)\n\tresults := make(chan int)\n\t_, _ = jobs, results // TODO：启动 workers 个 goroutine\n\treturn 0\n}\n",
+          "solution": "package main\n\nimport \"sync\"\n\ntype SafeCounter struct {\n\tmu sync.Mutex\n\tm  map[string]int\n}\n\nfunc NewSafeCounter() *SafeCounter {\n\treturn \u0026SafeCounter{m: make(map[string]int)}\n}\n\nfunc (c *SafeCounter) Inc(key string) {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\tc.m[key]++\n}\n\nfunc (c *SafeCounter) Get(key string) int {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\treturn c.m[key]\n}\n\nfunc SumSquares(nums []int, workers int) int {\n\tjobs := make(chan int)\n\tresults := make(chan int)\n\tvar wg sync.WaitGroup\n\tfor range workers {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tfor n := range jobs {\n\t\t\t\tresults \u003c- n * n\n\t\t\t}\n\t\t}()\n\t}\n\tgo func() {\n\t\tfor _, n := range nums {\n\t\t\tjobs \u003c- n\n\t\t}\n\t\tclose(jobs)\n\t}()\n\tgo func() {\n\t\twg.Wait()\n\t\tclose(results)\n\t}()\n\ttotal := 0\n\tfor r := range results {\n\t\ttotal += r\n\t}\n\treturn total\n}\n",
+          "test": "package main\n\nimport (\n\t\"sync\"\n\t\"testing\"\n)\n\nfunc TestSafeCounter(t *testing.T) {\n\tc := NewSafeCounter()\n\tvar wg sync.WaitGroup\n\tfor i := 0; i \u003c 50; i++ {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tfor j := 0; j \u003c 100; j++ {\n\t\t\t\tc.Inc(\"hits\")\n\t\t\t\t_ = c.Get(\"hits\")\n\t\t\t}\n\t\t}()\n\t}\n\twg.Wait()\n\tif got := c.Get(\"hits\"); got != 5000 {\n\t\tt.Fatalf(\"Get(\\\"hits\\\") = %d，期望 5000\", got)\n\t}\n\tif got := c.Get(\"none\"); got != 0 {\n\t\tt.Fatalf(\"不存在的键应该返回 0，得到 %d\", got)\n\t}\n}\n\nfunc TestSumSquares(t *testing.T) {\n\tnums := make([]int, 100)\n\twant := 0\n\tfor i := range nums {\n\t\tnums[i] = i + 1\n\t\twant += (i + 1) * (i + 1)\n\t}\n\tfor _, w := range []int{1, 3, 8} {\n\t\tif got := SumSquares(nums, w); got != want {\n\t\t\tt.Errorf(\"SumSquares(1..100, %d) = %d，期望 %d\", w, got, want)\n\t\t}\n\t}\n\tif got := SumSquares(nil, 4); got != 0 {\n\t\tt.Errorf(\"SumSquares(nil, 4) = %d，期望 0\", got)\n\t}\n}\n",
+          "explain": "**思路**\n\n计数器：在结构体里放一把 `sync.Mutex`，每次读写 map 前加锁。平方和：经典的“工作池”模式，三类 goroutine 各司其职：一个负责发任务，若干 worker 负责计算，一个负责在 worker 全部结束后关闭结果 channel，主 goroutine 负责汇总。\n\n**代码讲解**\n\n1. `mu sync.Mutex` 的零值就是一把可用的锁，不需要初始化。\n2. `c.mu.Lock(); defer c.mu.Unlock()`：`Get` 也要加锁，并发读写 map 都算数据竞争。\n3. `for range workers`：Go 1.22+ 可以直接 range 一个整数。\n4. 每个 worker `for n := range jobs`：channel 关闭且读空后循环结束，worker 退出。\n5. 发任务放在单独的 goroutine 里：`jobs` 和 `results` 都是无缓冲的，如果主 goroutine 自己发任务，就没人接收结果，会死锁。\n6. `wg.Wait(); close(results)`：所有 worker 都退出后才关闭 `results`，主 goroutine 的 `for r := range results` 才能结束。\n\n**易错点**\n\n- 只给 `Inc` 加锁、`Get` 不加锁，`-race` 依然会报告数据竞争。\n- 在 worker 里 `close(results)`：第一个 worker 关闭后，其他 worker 再发送就会 panic。",
+          "race": true,
+          "syntax": [
+            "short-var",
+            "var-zero",
+            "pointer",
+            "defer",
+            "range-slice",
+            "range-chan",
+            "range-int",
+            "closure",
+            "map",
+            "struct",
+            "struct-literal",
+            "method-ptr",
+            "goroutine",
+            "chan",
+            "chan-close",
+            "waitgroup",
+            "mutex"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learn-16",
+      "no": 16,
+      "title": "JSON API 实战：用 net/http 写一个待办接口",
+      "summary": "只用标准库写一个待办事项 API：Go 1.22 路由模式、读写 JSON、状态码、并发安全的内存存储，以及用 httptest 测试。",
+      "body": "前面 15 课的知识在这里全部用上。不需要任何框架，标准库就能写出生产可用的 HTTP 服务。\n\n**最小的服务**\n\n```go\npackage main\n\nimport (\n\t\"log\"\n\t\"net/http\"\n)\n\nfunc main() {\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"GET /health\", func(w http.ResponseWriter, r *http.Request) {\n\t\tw.Write([]byte(\"ok\"))\n\t})\n\tlog.Println(\"listening on :8080\")\n\tlog.Fatal(http.ListenAndServe(\":8080\", mux))\n}\n```\n\n`curl localhost:8080/health` 就能看到 `ok`。每个请求都在独立的 goroutine 里处理。\n\n**路由模式（Go 1.22+）**\n\nGo 1.22 起，`ServeMux` 支持在模式里写 HTTP 方法和路径参数，大多数项目已经不需要第三方路由库：\n\n```go\nmux.HandleFunc(\"GET /todos\", listTodos)\nmux.HandleFunc(\"POST /todos\", createTodo)\nmux.HandleFunc(\"GET /todos/{id}\", getTodo)\n\nfunc getTodo(w http.ResponseWriter, r *http.Request) {\n\tid := r.PathValue(\"id\") // 字符串，需要自己转换和校验\n\t...\n}\n```\n\n方法不匹配时自动返回 `405 Method Not Allowed`，路径不匹配返回 `404`。\n\n**读写 JSON**\n\n```go\ntype Todo struct {\n\tID    int    `json:\"id\"`\n\tTitle string `json:\"title\"`\n\tDone  bool   `json:\"done\"`\n}\n\n// 读请求体\nvar in struct {\n\tTitle string `json:\"title\"`\n}\nif err := json.NewDecoder(r.Body).Decode(\u0026in); err != nil {\n\thttp.Error(w, \"invalid JSON\", http.StatusBadRequest)\n\treturn\n}\n\n// 写响应：先设置头，再写状态码，最后写正文（顺序不能反）\nw.Header().Set(\"Content-Type\", \"application/json\")\nw.WriteHeader(http.StatusCreated)\njson.NewEncoder(w).Encode(todo)\n```\n\n**handler 用结构体承载依赖**\n\n```go\ntype Server struct {\n\tmu     sync.Mutex\n\ttodos  map[int]Todo\n\tnextID int\n}\n\nfunc (s *Server) routes() http.Handler {\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"GET /todos/{id}\", s.getTodo) // 方法值：绑定了 s 的函数\n\treturn mux\n}\n```\n\n存储被多个请求（多个 goroutine）同时访问，所以要加锁。真实项目里把 map 换成数据库（`database/sql`），结构基本不变。\n\n**用 httptest 测试，不用真的监听端口**\n\n```go\nreq := httptest.NewRequest(\"GET\", \"/todos/1\", nil)\nrec := httptest.NewRecorder()\nhandler.ServeHTTP(rec, req)\n// rec.Code 是状态码，rec.Body 是响应正文\n```\n\n**接下来可以学什么**\n\n- 中间件：`func(next http.Handler) http.Handler`，做日志、鉴权、recover。\n- `http.Server{ReadTimeout: ..., WriteTimeout: ...}` 配置超时，`srv.Shutdown(ctx)` 优雅退出。\n- `log/slog` 结构化日志、`database/sql` 访问数据库、`context` 贯穿请求的取消与超时。\n- 题库页的 Web 和数据库分类里有大量这方面的题目和练习。",
+      "compare": [
+        {
+          "note": "同一个接口，Express 和 Go 标准库的写法：",
+          "ts": "import express from \"express\";\n\nconst app = express();\napp.use(express.json());\nconst todos = new Map\u003cnumber, Todo\u003e();\n\napp.get(\"/todos/:id\", (req, res) =\u003e {\n  const todo = todos.get(Number(req.params.id));\n  if (!todo) return res.status(404).json({ error: \"not found\" });\n  res.json(todo);\n});\n\napp.listen(8080);",
+          "go": "func main() {\n\ts := \u0026Server{todos: map[int]Todo{}}\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"GET /todos/{id}\", s.getTodo)\n\tlog.Fatal(http.ListenAndServe(\":8080\", mux))\n}\n\nfunc (s *Server) getTodo(w http.ResponseWriter, r *http.Request) {\n\tid, err := strconv.Atoi(r.PathValue(\"id\"))\n\tif err != nil {\n\t\twriteJSON(w, http.StatusBadRequest, map[string]string{\"error\": \"invalid id\"})\n\t\treturn\n\t}\n\ts.mu.Lock()\n\ttodo, ok := s.todos[id]\n\ts.mu.Unlock()\n\tif !ok {\n\t\twriteJSON(w, http.StatusNotFound, map[string]string{\"error\": \"not found\"})\n\t\treturn\n\t}\n\twriteJSON(w, http.StatusOK, todo)\n}"
+        },
+        {
+          "note": "请求体校验：TS 常用 zod；Go 解码到结构体后手动校验（或者用 validator 这类库读 `validate` 标签）。",
+          "ts": "const Body = z.object({ title: z.string().min(1) });\nconst parsed = Body.safeParse(req.body);\nif (!parsed.success) return res.status(400).json(parsed.error);",
+          "go": "var in struct {\n\tTitle string `json:\"title\"`\n}\nif err := json.NewDecoder(r.Body).Decode(\u0026in); err != nil || strings.TrimSpace(in.Title) == \"\" {\n\twriteJSON(w, http.StatusBadRequest, map[string]string{\"error\": \"title is required\"})\n\treturn\n}"
+        }
+      ],
+      "pitfalls": "- 写响应的顺序：`w.Header().Set(...)` → `w.WriteHeader(code)` → 写正文。先写了正文再设置头或状态码都不会生效（状态码会变成 200）。\n- 调用 `http.Error` 或写完错误响应后一定要 `return`，否则会继续往下执行。\n- handler 会被并发调用，共享的 map、计数器必须加锁。\n- 结构体字段小写，或者忘了写 `json` 标签，返回的 JSON 字段名就会不对（没有标签时用的是字段名原样，如 `Title`）。\n- `http.ListenAndServe` 默认没有任何超时，生产环境要用 `http.Server` 配置 `ReadHeaderTimeout` 等超时。\n- 在 handler 里启动的 goroutine 发生 panic 不会被 net/http 恢复，会让整个进程崩溃（之前讲 panic / recover 时提到过）。",
+      "practice": "把练习里的服务真正跑起来：\n\n1. 在本地新建模块，把练习 1 的参考答案复制进 `main.go`，加上 `main` 函数，用 `http.ListenAndServe(\":8080\", NewServer())` 启动。\n2. 用 curl 依次调用：创建两条待办、列出全部、查询一条不存在的 id、提交一个空标题。\n3. 观察每个请求返回的状态码（`curl -i` 会显示响应头）。",
+      "practiceAnswer": "```go\nfunc main() {\n\tlog.Println(\"listening on :8080\")\n\tlog.Fatal(http.ListenAndServe(\":8080\", NewServer()))\n}\n```\n\n```bash\ngo run .\n\ncurl -i -X POST localhost:8080/todos -d '{\"title\":\"学 Go\"}'   # 201 {\"id\":1,\"title\":\"学 Go\",\"done\":false}\ncurl -i -X POST localhost:8080/todos -d '{\"title\":\"写 API\"}'  # 201 {\"id\":2,...}\ncurl -i localhost:8080/todos                                  # 200 [{\"id\":1,...},{\"id\":2,...}]\ncurl -i localhost:8080/todos/99                               # 404 {\"error\":\"not found\"}\ncurl -i -X POST localhost:8080/todos -d '{\"title\":\"  \"}'      # 400 {\"error\":\"title is required\"}\ncurl -i -X DELETE localhost:8080/todos                        # 405 Method Not Allowed\n```\n\n最后一个请求没有写任何代码，是 Go 1.22 的 `ServeMux` 根据 `GET /todos`、`POST /todos` 这两个模式自动返回的 405。",
+      "syntax": [
+        "http",
+        "json",
+        "struct-tag",
+        "mutex",
+        "strconv",
+        "error-wrap"
+      ],
+      "tasks": [
+        {
+          "id": "learn-16-1",
+          "title": "待办事项 API",
+          "desc": "实现 `NewServer() http.Handler`，提供一个内存中的待办事项 API：\n\n```go\ntype Todo struct {\n\tID    int    `json:\"id\"`\n\tTitle string `json:\"title\"`\n\tDone  bool   `json:\"done\"`\n}\n```\n\n| 方法和路径 | 行为 |\n| --- | --- |\n| `POST /todos` | 请求体 `{\"title\": \"...\"}`。JSON 无效或标题去掉首尾空白后为空 → `400` + `{\"error\": \"title is required\"}`；成功 → `201` + 新建的 Todo（ID 从 1 开始自增） |\n| `GET /todos` | `200` + 按 ID 升序排列的数组；没有数据时返回 `[]`，不能是 `null` |\n| `GET /todos/{id}` | 存在 → `200` + Todo；id 不是正整数 → `400` + `{\"error\": \"invalid id\"}`；不存在 → `404` + `{\"error\": \"not found\"}` |\n\n所有响应的 `Content-Type` 都是 `application/json`。服务会被并发访问（测试用 `-race` 运行），存储要加锁。\n\n起始代码已经搭好了路由和 `writeJSON` 辅助函数，你需要补全三个 handler。",
+          "starter": "package main\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\n\t\"sync\"\n)\n\ntype Todo struct {\n\tID    int    `json:\"id\"`\n\tTitle string `json:\"title\"`\n\tDone  bool   `json:\"done\"`\n}\n\ntype Server struct {\n\tmu     sync.Mutex\n\ttodos  map[int]Todo\n\tnextID int\n}\n\nfunc NewServer() http.Handler {\n\ts := \u0026Server{todos: map[int]Todo{}, nextID: 1}\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"GET /todos\", s.list)\n\tmux.HandleFunc(\"POST /todos\", s.create)\n\tmux.HandleFunc(\"GET /todos/{id}\", s.get)\n\treturn mux\n}\n\nfunc writeJSON(w http.ResponseWriter, status int, v any) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(status)\n\tjson.NewEncoder(w).Encode(v)\n}\n\nfunc (s *Server) list(w http.ResponseWriter, r *http.Request) {\n\tvar out []Todo // TODO\n\twriteJSON(w, http.StatusOK, out)\n}\n\nfunc (s *Server) create(w http.ResponseWriter, r *http.Request) {\n\twriteJSON(w, http.StatusNotImplemented, map[string]string{\"error\": \"TODO\"})\n}\n\nfunc (s *Server) get(w http.ResponseWriter, r *http.Request) {\n\twriteJSON(w, http.StatusNotImplemented, map[string]string{\"error\": \"TODO\"})\n}\n",
+          "solution": "package main\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"slices\"\n\t\"strconv\"\n\t\"strings\"\n\t\"sync\"\n)\n\ntype Todo struct {\n\tID    int    `json:\"id\"`\n\tTitle string `json:\"title\"`\n\tDone  bool   `json:\"done\"`\n}\n\ntype Server struct {\n\tmu     sync.Mutex\n\ttodos  map[int]Todo\n\tnextID int\n}\n\nfunc NewServer() http.Handler {\n\ts := \u0026Server{todos: map[int]Todo{}, nextID: 1}\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"GET /todos\", s.list)\n\tmux.HandleFunc(\"POST /todos\", s.create)\n\tmux.HandleFunc(\"GET /todos/{id}\", s.get)\n\treturn mux\n}\n\nfunc writeJSON(w http.ResponseWriter, status int, v any) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(status)\n\tjson.NewEncoder(w).Encode(v)\n}\n\nfunc (s *Server) list(w http.ResponseWriter, r *http.Request) {\n\ts.mu.Lock()\n\tout := make([]Todo, 0, len(s.todos))\n\tfor _, t := range s.todos {\n\t\tout = append(out, t)\n\t}\n\ts.mu.Unlock()\n\tslices.SortFunc(out, func(a, b Todo) int { return a.ID - b.ID })\n\twriteJSON(w, http.StatusOK, out)\n}\n\nfunc (s *Server) create(w http.ResponseWriter, r *http.Request) {\n\tvar in struct {\n\t\tTitle string `json:\"title\"`\n\t}\n\tif err := json.NewDecoder(r.Body).Decode(\u0026in); err != nil || strings.TrimSpace(in.Title) == \"\" {\n\t\twriteJSON(w, http.StatusBadRequest, map[string]string{\"error\": \"title is required\"})\n\t\treturn\n\t}\n\ts.mu.Lock()\n\tt := Todo{ID: s.nextID, Title: strings.TrimSpace(in.Title)}\n\ts.todos[t.ID] = t\n\ts.nextID++\n\ts.mu.Unlock()\n\twriteJSON(w, http.StatusCreated, t)\n}\n\nfunc (s *Server) get(w http.ResponseWriter, r *http.Request) {\n\tid, err := strconv.Atoi(r.PathValue(\"id\"))\n\tif err != nil || id \u003c= 0 {\n\t\twriteJSON(w, http.StatusBadRequest, map[string]string{\"error\": \"invalid id\"})\n\t\treturn\n\t}\n\ts.mu.Lock()\n\tt, ok := s.todos[id]\n\ts.mu.Unlock()\n\tif !ok {\n\t\twriteJSON(w, http.StatusNotFound, map[string]string{\"error\": \"not found\"})\n\t\treturn\n\t}\n\twriteJSON(w, http.StatusOK, t)\n}\n",
+          "test": "package main\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"net/http/httptest\"\n\t\"strings\"\n\t\"sync\"\n\t\"testing\"\n)\n\nfunc do(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {\n\tt.Helper()\n\tvar req *http.Request\n\tif body == \"\" {\n\t\treq = httptest.NewRequest(method, path, nil)\n\t} else {\n\t\treq = httptest.NewRequest(method, path, strings.NewReader(body))\n\t}\n\trec := httptest.NewRecorder()\n\th.ServeHTTP(rec, req)\n\treturn rec\n}\n\nfunc TestCreateAndGet(t *testing.T) {\n\th := NewServer()\n\trec := do(t, h, \"POST\", \"/todos\", `{\"title\": \"  学 Go  \"}`)\n\tif rec.Code != http.StatusCreated {\n\t\tt.Fatalf(\"POST /todos 状态码 %d，期望 201，正文 %s\", rec.Code, rec.Body)\n\t}\n\tif ct := rec.Header().Get(\"Content-Type\"); ct != \"application/json\" {\n\t\tt.Fatalf(\"Content-Type = %q，期望 application/json\", ct)\n\t}\n\tvar created Todo\n\tif err := json.Unmarshal(rec.Body.Bytes(), \u0026created); err != nil {\n\t\tt.Fatalf(\"响应不是合法的 JSON：%v，正文 %s\", err, rec.Body)\n\t}\n\tif created.ID != 1 || created.Title != \"学 Go\" || created.Done {\n\t\tt.Fatalf(\"创建结果 %+v，期望 {ID:1 Title:学 Go Done:false}\", created)\n\t}\n\n\trec = do(t, h, \"GET\", \"/todos/1\", \"\")\n\tvar got Todo\n\tjson.Unmarshal(rec.Body.Bytes(), \u0026got)\n\tif rec.Code != http.StatusOK || got != created {\n\t\tt.Fatalf(\"GET /todos/1 = %d %s，期望 200 和刚创建的 Todo\", rec.Code, rec.Body)\n\t}\n}\n\nfunc TestValidation(t *testing.T) {\n\th := NewServer()\n\tfor _, body := range []string{`{\"title\": \"   \"}`, `{}`, `not json`} {\n\t\trec := do(t, h, \"POST\", \"/todos\", body)\n\t\tif rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), \"title is required\") {\n\t\t\tt.Errorf(\"POST %s = %d %s，期望 400 和 title is required\", body, rec.Code, rec.Body)\n\t\t}\n\t}\n\tfor path, code := range map[string]int{\"/todos/abc\": 400, \"/todos/0\": 400, \"/todos/99\": 404} {\n\t\trec := do(t, h, \"GET\", path, \"\")\n\t\tif rec.Code != code {\n\t\t\tt.Errorf(\"GET %s 状态码 %d，期望 %d\", path, rec.Code, code)\n\t\t}\n\t}\n\trec := do(t, h, \"GET\", \"/todos/99\", \"\")\n\tif !strings.Contains(rec.Body.String(), `\"error\":\"not found\"`) {\n\t\tt.Errorf(\"GET /todos/99 正文 %s，期望包含 {\\\"error\\\":\\\"not found\\\"}\", rec.Body)\n\t}\n}\n\nfunc TestListEmptyAndOrder(t *testing.T) {\n\th := NewServer()\n\trec := do(t, h, \"GET\", \"/todos\", \"\")\n\tif rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != \"[]\" {\n\t\tt.Fatalf(\"空列表 = %d %q，期望 200 和 []\", rec.Code, rec.Body)\n\t}\n\tfor _, title := range []string{\"a\", \"b\", \"c\"} {\n\t\tdo(t, h, \"POST\", \"/todos\", `{\"title\": \"`+title+`\"}`)\n\t}\n\trec = do(t, h, \"GET\", \"/todos\", \"\")\n\tvar list []Todo\n\tjson.Unmarshal(rec.Body.Bytes(), \u0026list)\n\tif len(list) != 3 || list[0].ID != 1 || list[1].ID != 2 || list[2].ID != 3 || list[2].Title != \"c\" {\n\t\tt.Fatalf(\"GET /todos = %s，期望按 ID 升序的 3 条\", rec.Body)\n\t}\n}\n\nfunc TestConcurrentCreate(t *testing.T) {\n\th := NewServer()\n\tvar wg sync.WaitGroup\n\tfor i := 0; i \u003c 20; i++ {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tdo(t, h, \"POST\", \"/todos\", `{\"title\": \"x\"}`)\n\t\t\tdo(t, h, \"GET\", \"/todos\", \"\")\n\t\t}()\n\t}\n\twg.Wait()\n\tvar list []Todo\n\tjson.Unmarshal(do(t, h, \"GET\", \"/todos\", \"\").Body.Bytes(), \u0026list)\n\tif len(list) != 20 {\n\t\tt.Fatalf(\"并发创建 20 条后列表里有 %d 条\", len(list))\n\t}\n\tseen := map[int]bool{}\n\tfor _, td := range list {\n\t\tif seen[td.ID] {\n\t\t\tt.Fatalf(\"ID %d 重复了\", td.ID)\n\t\t}\n\t\tseen[td.ID] = true\n\t}\n}\n",
+          "explain": "**思路**\n\n`Server` 结构体持有存储和锁，三个 handler 都是它的方法；路由交给 Go 1.22 的 `ServeMux` 模式匹配，handler 里只关心解析输入、操作存储、写响应。\n\n**代码讲解**\n\n1. `mux.HandleFunc(\"GET /todos/{id}\", s.get)`：`s.get` 是方法值，已经绑定了 `s`，类型正好是 `func(http.ResponseWriter, *http.Request)`。\n2. `writeJSON` 统一了“设置头 → 写状态码 → 编码正文”的顺序。\n3. `list`：`make([]Todo, 0, ...)` 保证没有数据时编码成 `[]` 而不是 `null`；map 遍历顺序随机，所以要 `slices.SortFunc` 按 ID 排序。持锁期间只复制数据，排序和写响应放在锁外，锁持有的时间越短越好。\n4. `create`：用匿名结构体只解码需要的字段；`Decode` 出错（不是 JSON）和标题为空返回同样的 400。分配 ID 和写 map 必须在同一段锁里完成，否则两个并发请求可能拿到同一个 ID。\n5. `get`：`r.PathValue(\"id\")` 取路径参数，`strconv.Atoi` 失败或不是正数返回 400，不存在返回 404。\n6. 测试用 `httptest.NewRequest` + `NewRecorder` 直接调用 `ServeHTTP`，不需要监听端口，又快又稳定。\n\n**易错点**\n\n- `var out []Todo` 是 nil 切片，编码出来是 `null`，前端拿到 `null.map` 会报错。\n- 在锁外读 `s.nextID`、锁内写 map，`-race` 会报告数据竞争，并发创建时还会出现重复 ID。\n- 写错误响应后忘记 `return`，会接着执行后面的逻辑，响应里出现两段 JSON。\n\n**延伸**\n\n试着加上 `PATCH /todos/{id}`（把 `done` 改成 true）和 `DELETE /todos/{id}`（成功返回 `204 No Content`），再给所有路由包一层记录耗时的日志中间件。",
+          "race": true,
+          "syntax": [
+            "short-var",
+            "var-zero",
+            "pointer",
+            "if-init",
+            "range-map",
+            "closure",
+            "slice-make",
+            "append",
+            "strings",
+            "strconv",
+            "map",
+            "map-commaok",
+            "struct",
+            "struct-literal",
+            "struct-tag",
+            "method-ptr",
+            "any",
+            "mutex",
+            "sort-slices",
+            "json",
+            "http"
+          ]
+        }
+      ]
+    }
+  ]
+}

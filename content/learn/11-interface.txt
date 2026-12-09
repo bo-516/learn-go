@@ -1,0 +1,347 @@
+=== learn-11
+title: 接口：隐式实现
+summary: 接口是一组方法签名，类型只要有这些方法就自动实现了它；小接口、any、类型断言和类型 switch。
+syntax: interface-def, interface-impl, any, type-assert, type-switch
+--- body
+**定义接口：只描述“能做什么”**
+
+```go
+type Shape interface {
+	Area() float64
+	Perimeter() float64
+}
+```
+
+**实现接口：不需要声明**
+
+Go 没有 `implements` 关键字。一个类型只要拥有接口要求的全部方法，就自动实现了这个接口：
+
+```go
+type Rect struct{ W, H float64 }
+
+func (r Rect) Area() float64      { return r.W * r.H }
+func (r Rect) Perimeter() float64 { return 2 * (r.W + r.H) }
+
+var s Shape = Rect{W: 3, H: 4} // Rect 实现了 Shape，编译期检查
+fmt.Println(s.Area())          // 12
+```
+
+想在编译期确认某个类型实现了接口，可以写一行“断言”：`var _ Shape = Rect{}`。
+
+**小接口是 Go 的风格**
+
+标准库里最重要的接口都只有一两个方法：
+
+```go
+type Reader interface { Read(p []byte) (n int, err error) }   // io.Reader
+type Writer interface { Write(p []byte) (n int, err error) }  // io.Writer
+type Stringer interface { String() string }                   // fmt.Stringer
+type error interface { Error() string }                       // 内置的 error
+```
+
+文件、网络连接、HTTP 请求体、`bytes.Buffer` 都实现了 `io.Reader`，所以一个接收 `io.Reader` 的函数能处理所有这些来源。经验是：**接口定义在使用它的一方**，参数接收接口、返回具体类型。
+
+实现 `String() string` 后，`fmt.Println` 打印这个类型时会自动调用它。
+
+**any 和类型断言**
+
+`any`（就是 `interface{}`）可以装任何值，相当于 TS 的 `unknown`：取出具体类型前必须先断言。
+
+```go
+var v any = 42
+n, ok := v.(int)     // 42 true；类型不对时 ok 为 false
+s := v.(string)      // 不带 ok 的写法：类型不对直接 panic
+
+switch x := v.(type) { // 类型 switch
+case int:
+	fmt.Println("整数", x+1)
+case string:
+	fmt.Println("字符串", len(x))
+default:
+	fmt.Println("其他类型")
+}
+```
+
+**接口值里有什么**
+
+接口变量内部存了两样东西：动态类型 + 动态值。只有两者都为空时它才 `== nil`。之前讲过的“返回了一个值为 nil 的 `*MyError`，结果 `err != nil`”就是这个原因：返回错误时，没有错误就直接 `return nil`。
+--- compare
+TS 和 Go 都是“结构化类型”：看形状不看名字。区别在于 TS 比较字段和方法，Go 的接口只看方法。
+
+```ts
+interface Shape {
+  area(): number;
+}
+
+class Rect {           // 不写 implements 也可以
+  constructor(public w: number, public h: number) {}
+  area() { return this.w * this.h; }
+}
+
+const s: Shape = new Rect(3, 4);
+const plain: Shape = { area: () => 1 }; // 对象字面量也行
+```
+
+```go
+type Shape interface {
+	Area() float64
+}
+
+type Rect struct{ W, H float64 }
+
+func (r Rect) Area() float64 { return r.W * r.H }
+
+var s Shape = Rect{W: 3, H: 4} // 只要有 Area() float64 方法就行
+```
+
+`unknown` 和 `any`：
+
+```ts
+function describe(v: unknown) {
+  if (typeof v === "number") return v + 1;
+  if (typeof v === "string") return v.length;
+  return null;
+}
+```
+
+```go
+func describe(v any) any {
+	switch x := v.(type) {
+	case int:
+		return x + 1
+	case string:
+		return len(x)
+	}
+	return nil
+}
+```
+
+TS 的接口只在编译期存在，运行时被擦除；Go 的接口值在运行时带着类型信息，所以才能做类型断言。
+--- pitfalls
+- 方法是指针接收者时，只有指针实现了接口：`func (r *Rect) Area()` 之后，`var s Shape = Rect{}` 编译失败，要写 `&Rect{}`（之前讲方法集时细讲过）。
+- 不带 ok 的类型断言 `v.(string)` 类型不对会 panic，不确定时用 `x, ok := v.(T)`。
+- 不要一上来就为每个结构体定义接口；等真的需要多种实现（比如测试替身）时，再在使用方定义一个小接口。
+- 把一个值为 nil 的指针赋给接口，接口本身不是 nil。
+- `any` 用多了就失去了类型检查，和 TS 里滥用 `any` 一样；能用具体类型或泛型就别用 `any`。
+
+=== learn-11-1
+title: 形状接口：多态求面积
+--- desc
+已经定义好：
+
+```go
+type Shape interface {
+	Area() float64
+}
+```
+
+1. 定义 `Rect{W, H float64}` 和 `Circle{R float64}`，让它们都实现 `Shape`（圆的面积用 `math.Pi * r * r`）。
+2. 实现 `TotalArea(shapes []Shape) float64`，返回所有形状面积之和。
+3. 给 `Rect` 实现 `String() string`，返回 `Rect(3x4)` 这样的格式（`%g` 格式化浮点数），这样 `fmt.Sprint(r)` 会自动用它。
+--- solution
+package main
+
+import (
+	"fmt"
+	"math"
+)
+
+type Shape interface {
+	Area() float64
+}
+
+type Rect struct{ W, H float64 }
+
+type Circle struct{ R float64 }
+
+// @solution
+func (r Rect) Area() float64 { return r.W * r.H }
+
+func (c Circle) Area() float64 { return math.Pi * c.R * c.R }
+
+func (r Rect) String() string { return fmt.Sprintf("Rect(%gx%g)", r.W, r.H) }
+
+// @starter
+// func (r Rect) Area() float64 { return 0 } // TODO
+//
+// func (c Circle) Area() float64 { return 0 } // TODO
+//
+// @end
+func TotalArea(shapes []Shape) float64 {
+	total := 0.0
+	// @solution
+	for _, s := range shapes {
+		total += s.Area()
+	}
+	// @end
+	return total
+}
+--- test
+package main
+
+import (
+	"fmt"
+	"math"
+	"testing"
+)
+
+func TestAreas(t *testing.T) {
+	if got := (Rect{W: 3, H: 4}).Area(); got != 12 {
+		t.Errorf("Rect{3, 4}.Area() = %v，期望 12", got)
+	}
+	if got := (Circle{R: 2}).Area(); math.Abs(got-4*math.Pi) > 1e-9 {
+		t.Errorf("Circle{2}.Area() = %v，期望 %v", got, 4*math.Pi)
+	}
+}
+
+func TestTotalArea(t *testing.T) {
+	shapes := []Shape{Rect{W: 2, H: 5}, Circle{R: 1}, Rect{W: 1, H: 1}}
+	want := 10 + math.Pi + 1
+	if got := TotalArea(shapes); math.Abs(got-want) > 1e-9 {
+		t.Fatalf("TotalArea = %v，期望 %v", got, want)
+	}
+	if got := TotalArea(nil); got != 0 {
+		t.Fatalf("TotalArea(nil) = %v，期望 0", got)
+	}
+}
+
+func TestRectString(t *testing.T) {
+	if got := fmt.Sprint(Rect{W: 3, H: 4.5}); got != "Rect(3x4.5)" {
+		t.Fatalf("fmt.Sprint(Rect{3, 4.5}) = %q，期望 \"Rect(3x4.5)\"", got)
+	}
+}
+--- explain
+**思路**
+
+给两个结构体分别写 `Area() float64` 方法，它们就自动满足 `Shape`；`TotalArea` 只依赖接口，不关心具体是哪种形状。
+
+**代码讲解**
+
+1. `func (r Rect) Area() float64`：值接收者，所以 `Rect` 和 `*Rect` 都实现了 `Shape`。
+2. `[]Shape{Rect{...}, Circle{...}}`：接口切片里可以混放不同的具体类型。
+3. `s.Area()` 在运行时根据接口值里存的动态类型调用对应的方法（动态派发）。
+4. `String() string` 满足 `fmt.Stringer`，`fmt` 打印时会优先调用它；`%g` 会去掉多余的 0。
+
+**易错点**
+
+- 浮点数不要用 `==` 比较计算结果，测试里用差值小于 `1e-9` 判断。
+- 如果把 `Area` 写成指针接收者，`[]Shape{Rect{...}}` 会编译失败。
+
+=== learn-11-2
+title: 类型 switch：处理任意 JSON 值
+--- desc
+`encoding/json` 把 JSON 解码到 `any` 时，会得到这些 Go 类型：`nil`、`bool`、`float64`、`string`、`[]any`、`map[string]any`。
+
+实现 `Kind(v any) string`，返回值对应的 JSON 类型名：
+
+| Go 值 | 返回 |
+| --- | --- |
+| `nil` | `"null"` |
+| `bool` | `"boolean"` |
+| `float64` | `"number"` |
+| `string` | `"string"` |
+| `[]any` | `"array"` |
+| `map[string]any` | `"object"` |
+| 其他 | `"unknown"` |
+
+再实现 `CountStrings(v any) int`：递归统计 `v` 里一共有多少个 `string` 值（数组和对象要往里找，对象只统计值不统计键）。
+--- solution
+package main
+
+func Kind(v any) string {
+	// @solution
+	switch v.(type) {
+	case nil:
+		return "null"
+	case bool:
+		return "boolean"
+	case float64:
+		return "number"
+	case string:
+		return "string"
+	case []any:
+		return "array"
+	case map[string]any:
+		return "object"
+	}
+	// @end
+	return "unknown"
+}
+
+func CountStrings(v any) int {
+	// @solution
+	switch x := v.(type) {
+	case string:
+		return 1
+	case []any:
+		n := 0
+		for _, e := range x {
+			n += CountStrings(e)
+		}
+		return n
+	case map[string]any:
+		n := 0
+		for _, e := range x {
+			n += CountStrings(e)
+		}
+		return n
+	}
+	// @end
+	return 0
+}
+--- test
+package main
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestKind(t *testing.T) {
+	cases := []struct {
+		in   any
+		want string
+	}{
+		{nil, "null"},
+		{true, "boolean"},
+		{3.5, "number"},
+		{"hi", "string"},
+		{[]any{1.0}, "array"},
+		{map[string]any{"a": 1.0}, "object"},
+		{42, "unknown"},
+	}
+	for _, c := range cases {
+		if got := Kind(c.in); got != c.want {
+			t.Errorf("Kind(%#v) = %q，期望 %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestCountStrings(t *testing.T) {
+	var v any
+	data := `{"name": "bo", "tags": ["go", "ts", 1, null], "meta": {"city": "SG", "age": 18, "ok": true}}`
+	if err := json.Unmarshal([]byte(data), &v); err != nil {
+		t.Fatal(err)
+	}
+	if got := CountStrings(v); got != 4 {
+		t.Fatalf("CountStrings = %d，期望 4（bo、go、ts、SG）", got)
+	}
+	if got := CountStrings("x"); got != 1 {
+		t.Fatalf("CountStrings(\"x\") = %d，期望 1", got)
+	}
+}
+--- explain
+**思路**
+
+`switch x := v.(type)` 按动态类型分支；数组和对象分支里递归处理每个元素。
+
+**代码讲解**
+
+1. `switch v.(type)`：只需要判断类型、不需要用值时，可以不写 `x :=`。
+2. `case nil` 匹配的是“接口本身为 nil”。
+3. 在 `case []any:` 分支里，`x` 的类型就是 `[]any`，可以直接 range；类似 TS 的类型收窄。
+4. `json.Unmarshal` 到 `any` 时，所有数字都是 `float64`，所以 `42`（int）返回 `"unknown"`。
+
+**易错点**
+
+- 多个类型写在同一个 case（`case []any, map[string]any:`）时，`x` 的类型仍然是 `any`，不能直接 range。

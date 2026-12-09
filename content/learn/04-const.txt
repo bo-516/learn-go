@@ -1,0 +1,201 @@
+=== learn-04
+title: 常量与 iota
+summary: const 的编译期常量、无类型常量，以及用 iota 写枚举的惯用法。
+syntax: const-iota, type-def
+--- body
+**const：编译期就确定的值**
+
+```go
+const Pi = 3.14159
+const AppName = "learn-go"
+const (
+	MaxRetries = 3
+	Timeout    = 5 * time.Second // 常量表达式也可以
+)
+```
+
+常量只能是数字、字符串、布尔这类编译期能算出来的值；切片、map、结构体不能做常量（用 `var`）。
+
+**无类型常量**
+
+`const Big = 100` 没写类型，它是“无类型常量”，用到哪里就自动适配成哪里需要的类型：
+
+```go
+const N = 100
+var a int64 = N    // OK
+var b float64 = N  // OK
+x := 10
+// var c float64 = x // 编译错误：变量 x 已经是 int 了
+```
+
+**iota：给枚举自动编号**
+
+Go 没有 `enum` 关键字，惯用法是 “自定义类型 + const 块 + iota”：
+
+```go
+type Status int
+
+const (
+	StatusPending Status = iota // 0
+	StatusActive                // 1：省略的行重复上一行的表达式，iota 自增
+	StatusBanned                // 2
+)
+```
+
+`iota` 在每个 `const (...)` 块里从 0 开始，每一行加 1。它可以参与表达式：
+
+```go
+const (
+	_  = iota             // 0 丢弃
+	KB = 1 << (10 * iota) // 1 << 10 = 1024
+	MB                    // 1 << 20
+	GB                    // 1 << 30
+)
+```
+
+需要从 1 开始（避免零值被误认为一个合法状态）时，可以写 `StatusPending Status = iota + 1`，或者让 0 表示 `StatusUnknown`。
+--- compare
+枚举：TS 用 `enum` 或字面量联合类型；Go 用自定义类型 + iota 常量。
+
+```ts
+enum Status {
+  Pending, // 0
+  Active,  // 1
+  Banned,  // 2
+}
+// 或者更常见的字面量联合：
+type Role = "admin" | "user";
+```
+
+```go
+type Status int
+
+const (
+	StatusPending Status = iota // 0
+	StatusActive                // 1
+	StatusBanned                // 2
+)
+
+type Role string
+
+const (
+	RoleAdmin Role = "admin"
+	RoleUser  Role = "user"
+)
+```
+
+TS 的字面量联合会在编译期拒绝 `"guest"`；Go 的 `Role("guest")` 能通过编译，取值范围要自己在运行时校验。
+
+```ts
+const role: Role = "guest"; // 编译错误
+```
+
+```go
+var role Role = "guest" // 能编译，Role 只是 string 的一个新名字
+_ = role
+```
+--- pitfalls
+- `iota` 是按**行**计数的，同一行写多个常量时它们拿到同一个 `iota`。
+- 中间插入一个新常量会让后面所有值都变，所以存进数据库、写进接口协议的枚举值，最好显式写数字或者用字符串枚举。
+- 枚举的零值是第一个常量；如果“没设置”和第一个状态不能区分，就让 0 表示 Unknown。
+- `const` 不能用函数调用的结果初始化（`const t = time.Now()` 编译失败）。
+
+=== learn-04-1
+title: 用 iota 定义容量单位
+--- desc
+完成下面的常量块，让 `KB`、`MB`、`GB` 分别等于 1024、1024²、1024³（要求用 `iota`，不要手写数字）：
+
+```go
+type ByteSize int64
+
+const (
+	_  = iota
+	KB ByteSize = ...
+	MB
+	GB
+)
+```
+
+再实现 `HumanSize(n ByteSize) string`：
+
+- `n >= GB` 时返回 `"%.1fGB"` 格式，例如 `1.5GB`
+- 否则 `n >= MB` 时返回 `"%.1fMB"`
+- 否则 `n >= KB` 时返回 `"%.1fKB"`
+- 否则返回 `"%dB"`，例如 `512B`
+--- solution
+package main
+
+import "fmt"
+
+type ByteSize int64
+
+const (
+	_ = iota
+	// @solution
+	KB ByteSize = 1 << (10 * iota)
+	MB
+	GB
+	// @starter
+	// KB ByteSize = 0 // TODO：用 iota
+	// MB ByteSize = 0
+	// GB ByteSize = 0
+	// @end
+)
+
+func HumanSize(n ByteSize) string {
+	// @solution
+	switch {
+	case n >= GB:
+		return fmt.Sprintf("%.1fGB", float64(n)/float64(GB))
+	case n >= MB:
+		return fmt.Sprintf("%.1fMB", float64(n)/float64(MB))
+	case n >= KB:
+		return fmt.Sprintf("%.1fKB", float64(n)/float64(KB))
+	}
+	// @end
+	return fmt.Sprintf("%dB", n)
+}
+--- test
+package main
+
+import "testing"
+
+func TestUnits(t *testing.T) {
+	if KB != 1024 || MB != 1024*1024 || GB != 1024*1024*1024 {
+		t.Fatalf("KB=%d MB=%d GB=%d，期望 1024 1048576 1073741824", KB, MB, GB)
+	}
+}
+
+func TestHumanSize(t *testing.T) {
+	cases := []struct {
+		in   ByteSize
+		want string
+	}{
+		{512, "512B"},
+		{0, "0B"},
+		{1024, "1.0KB"},
+		{1536, "1.5KB"},
+		{5 * 1024 * 1024, "5.0MB"},
+		{3 * 1024 * 1024 * 1024 / 2, "1.5GB"},
+	}
+	for _, c := range cases {
+		if got := HumanSize(c.in); got != c.want {
+			t.Errorf("HumanSize(%d) = %q，期望 %q", int64(c.in), got, c.want)
+		}
+	}
+}
+--- explain
+**思路**
+
+`iota` 在第二行等于 1，`1 << (10 * iota)` 就是 `1 << 10`；后面两行省略表达式，自动重复上一行，`iota` 变成 2、3。
+
+**代码讲解**
+
+1. `_ = iota` 占掉 0 这一行，让 `KB` 拿到 `iota == 1`。
+2. `KB ByteSize = ...` 给常量指定了类型 `ByteSize`，`MB`、`GB` 沿用同样的类型和表达式。
+3. `switch { case 条件: }` 是没有比较对象的 switch，相当于一串 `if-else if`，第 5 课会细讲。
+4. `float64(n)/float64(GB)`：要保留一位小数，必须转成浮点数再除。
+
+**易错点**
+
+- `1 << 10 * iota` 不加括号会先算 `1 << 10` 再乘 `iota`，结果完全不同。

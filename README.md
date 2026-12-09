@@ -1,10 +1,11 @@
 # Go 学习手册
 
-三个页面，帮助系统地学习 Go：
+四个页面，帮助系统地学习 Go：
 
+- **基础入门**（`#learn`）：写给会 JavaScript / TypeScript 的 Go 新手的 16 节课，从 Hello World 到用 net/http 写 JSON API。每节课有讲解、「和 TypeScript 对比」的左右对照代码、易错点、1～2 个可以运行测试的练习（共 26 个），以及相关语法卡片的链接；可以把一节课标记为已学完。
 - **面试题库**（`#`）：270 道 Go 后端面试题（原 `Go.html` 的 210 道题 + 新增 60 道题），每道题均配有要点答案、深入讲解和 1～3 个可以直接运行测试的编程小任务（共 326 个，全部带答案解析）。
 - **LeetCode 100**（`#leetcode`）：100 道经典算法题，全部用 Go 实现，标注了每题用到的 Go 知识点与详细题解，同样可以在页面里运行测试。
-- **Go 语法速查**（`#syntax`）：95 张 Go 语法与标准库卡片，通过 AST/类型检查自动与全站所有编程任务和 LeetCode 题目双向联动。
+- **Go 语法速查**（`#syntax`）：95 张 Go 语法与标准库卡片，通过 AST/类型检查自动与全站所有编程任务、LeetCode 题目和入门练习双向联动。
 
 代码在浏览器里编辑，提交给本机的 Go 运行器执行 `go test`（并发类任务带 `-race`），所以需要本地装有 Go（1.24+）。
 
@@ -48,12 +49,14 @@ src/                       React 前端
   data/leetcode.json       LeetCode 100 题目（由 content/ 生成）
   data/syntax.json         95 张 Go 语法速查卡片（由 content/ 生成）
   data/syntax-usage.json   题目与语法卡片的 AST 自动双向索引（由 content/ 生成）
+  data/learn.json          基础入门课程与练习（由 content/learn 生成）
 content/questions/*.txt    新增面试题源文件（含答案与深入讲解）
 content/deep/*.txt         原 210 道题的深入讲解源文件
 content/bank/*.txt         题库编程任务的源文件
 content/explain/*.txt      编程任务与 LeetCode 的独立题解源文件
 content/leetcode/*.txt     LeetCode 题目的源文件
 content/syntax/*.txt       Go 语法速查卡片的源文件
+content/learn/*.txt        基础入门课程的源文件（一课一个文件，课程 + 练习）
 tools/content/             把 content/ 编译成 JSON，自动分析 AST 语法索引并逐题校验
 runner/                    本地 Go 运行器（HTTP 服务）
 internal/gotest/           运行器和校验工具共用的 go test 执行逻辑
@@ -85,7 +88,31 @@ LeetCode 题目的头部还有 `no`、`slug`、`difficulty`、`category`、`topi
 - `content/questions/*.txt` 定义新增面试题（头部含可选的 `group` 以及 `level`、`hot`、`title`，正文含 `--- answer` 和 `--- deep`）；
 - `content/deep/*.txt` 按题号补充面试题的 `--- deep` 深入讲解；
 - `content/explain/*.txt` 按任务 ID 补充 `--- explain` 题解；
-- `content/syntax/*.txt` 定义 Go 语法速查卡片（含 `name`、`group` 和 `--- body`）。
+- `content/syntax/*.txt` 定义 Go 语法速查卡片（含 `name`、`group` 和 `--- body`）；
+- `content/learn/*.txt` 定义基础入门课程，格式见下一节。
+
+### 基础入门课程
+
+一个文件一课，文件按名字排序就是课程顺序。开头是课程条目，后面跟着这一课的练习：
+
+```text
+=== learn-03                   课程 id：learn-两位序号，必须和顺序一致
+title: 基本类型与类型转换
+summary: 一句话简介
+syntax: type-conv, rune        可选：相关语法卡片 id，会校验是否存在
+--- body                       讲解（Markdown）
+--- compare                    和 TypeScript 对比：每组 = 可选说明文字 + ```ts 代码块 + ```go 代码块
+--- pitfalls                   易错点（Markdown）
+--- practice                   可选：不能在页面里运行的本地动手练习
+--- practice-answer            可选：上面练习的参考做法（页面上折叠）
+
+=== learn-03-1                 练习：id = 课程 id + 序号，格式和题库任务完全一样
+title: ……
+race: true                     可选
+--- desc / solution / test / explain
+```
+
+每课至少要有一个练习（编程任务或 practice）。练习和其他任务一样参与校验：`go run ./tools/content -verify -only learn-`。
 
 **起始代码由参考答案自动生成**，在 solution 里用三种注释标记：
 
@@ -126,7 +153,8 @@ go run ./tools/content -verify -only conc-,lc-   # 只校验部分题目
 
 - 「已掌握」的 key 和原页面一致（`go-iv-mastered-v1`），以前在 `Go.html` 里的标记可以直接沿用（同一个来源下）；
 - 编辑器里的代码按任务分别保存，点「重置」恢复起始代码；
-- 通过的任务和 LeetCode 题分别记录。
+- 通过的任务和 LeetCode 题分别记录；
+- 基础入门里“已学完”的课、通过的练习、上次看到的课也分别记录。
 
 ## 关于运行器的安全
 

@@ -5,7 +5,7 @@ import { cycleTheme, useTheme } from "../lib/theme";
 import { KEYS, readString, writeString } from "../lib/storage";
 import { IconArrowUp, IconAuto, IconClose, IconCode, IconList, IconMoon, IconSun } from "./Icons";
 
-export type PageId = "bank" | "leetcode" | "syntax";
+export type PageId = "learn" | "bank" | "leetcode" | "syntax";
 
 export function TopNav({ page }: { page: PageId }) {
   return (
@@ -18,6 +18,9 @@ export function TopNav({ page }: { page: PageId }) {
           学习手册
         </a>
         <nav className="tabs" aria-label="页面">
+          <a href="#learn" aria-current={page === "learn" ? "page" : undefined}>
+            入门
+          </a>
           <a href="#" aria-current={page === "bank" ? "page" : undefined}>
             面试题库
           </a>

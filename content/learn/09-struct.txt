@@ -1,0 +1,372 @@
+=== learn-09
+title: 结构体与方法
+summary: 用 struct 组织数据、用方法给类型加行为、用嵌入代替继承，以及构造函数的惯用写法。
+syntax: struct, struct-literal, method-ptr, embed, struct-tag
+--- body
+**定义和创建结构体**
+
+```go
+type User struct {
+	ID    int
+	Name  string
+	Email string
+	tags  []string // 小写开头：包外不可见（相当于 private）
+}
+
+u1 := User{ID: 1, Name: "Bo"}   // 推荐：按字段名，没写的字段是零值
+u2 := User{2, "Amy", "a@x.com", nil} // 按顺序写全部字段，加字段就会编译失败，不推荐
+var u3 User                     // 全部字段都是零值
+p := &User{Name: "Tom"}         // 直接得到指针 *User
+fmt.Println(u1.Name, p.Name)    // 指针访问字段也用 .，自动解引用
+```
+
+**方法：带接收者的函数**
+
+```go
+// 值接收者：拿到的是副本，适合只读的小结构体
+func (u User) DisplayName() string {
+	return u.Name + " <" + u.Email + ">"
+}
+
+// 指针接收者：能修改原对象，也避免拷贝大结构体
+func (u *User) Rename(name string) {
+	u.Name = name
+}
+
+u := User{Name: "Bo"}
+u.Rename("Bob")        // u 是可寻址的变量，Go 自动取地址 (&u).Rename
+fmt.Println(u.DisplayName())
+```
+
+选择规则（之前讲方法集时总结过）：要修改接收者、结构体比较大、或者里面有 `sync.Mutex` 这类不能拷贝的字段 → 用指针接收者；同一个类型的方法尽量统一用一种。拿不准就用指针。
+
+**构造函数只是普通函数**
+
+Go 没有 `constructor`，惯例是写一个 `NewXxx` 函数，做校验、给默认值：
+
+```go
+func NewUser(name string) (*User, error) {
+	if name == "" {
+		return nil, errors.New("name is required")
+	}
+	return &User{Name: name, tags: []string{}}, nil
+}
+```
+
+**嵌入：组合代替继承**
+
+```go
+type Timestamps struct {
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (t *Timestamps) Touch() { t.UpdatedAt = time.Now() }
+
+type Post struct {
+	Timestamps // 只写类型名：嵌入
+	Title string
+}
+
+var p Post
+p.Touch()             // 嵌入类型的方法被“提升”上来，可以直接调用
+fmt.Println(p.UpdatedAt)
+```
+
+这不是继承：`Post` 不是 `Timestamps`，不能把 `Post` 传给要 `Timestamps` 的参数。
+
+**结构体标签**
+
+`json:"name,omitempty"` 这类写在字段后面的字符串叫标签，给 `encoding/json`、数据库库读取，之前已经讲过；第 16 课会实际用到。
+--- compare
+TS 用 `class` 或 `interface` + 对象字面量；Go 的结构体只有数据，方法定义在外面。
+
+```ts
+class User {
+  constructor(public name: string, private email = "") {}
+
+  displayName(): string {
+    return `${this.name} <${this.email}>`;
+  }
+
+  rename(name: string) {
+    this.name = name;
+  }
+}
+
+const u = new User("Bo");
+u.rename("Bob");
+```
+
+```go
+type User struct {
+	Name  string
+	email string // 小写 = 包外不可见
+}
+
+func NewUser(name string) *User { return &User{Name: name} }
+
+func (u *User) DisplayName() string {
+	return u.Name + " <" + u.email + ">"
+}
+
+func (u *User) Rename(name string) { u.Name = name } // u 就是 this，名字自己起
+
+u := NewUser("Bo")
+u.Rename("Bob")
+```
+
+继承 vs 嵌入：
+
+```ts
+class Base {
+  createdAt = new Date();
+  touch() { /* ... */ }
+}
+class Post extends Base {
+  title = "";
+}
+```
+
+```go
+type Base struct{ CreatedAt time.Time }
+
+func (b *Base) Touch() { /* ... */ }
+
+type Post struct {
+	Base  // 嵌入，Post 自动拥有 Touch 方法
+	Title string
+}
+```
+--- pitfalls
+- 值接收者的方法里改字段，改的是副本，调用方看不到变化，而且编译器不会提醒。
+- 结构体赋值、传参都是**整体拷贝**：`u2 := u1` 之后改 `u2.Name` 不影响 `u1`。但里面的切片、map 字段拷贝的只是“引用”，两边会共享底层数据。
+- 小写字段在包外不可见，`encoding/json` 也看不到它们：序列化时会被忽略。
+- 接收者名字惯例是类型名的一两个小写字母（`u`、`srv`），不要叫 `this` / `self`。
+- 嵌入的类型和外层有同名字段或方法时，外层的优先，嵌入的被“遮住”。
+
+=== learn-09-1
+title: 银行账户：指针接收者
+--- desc
+完成 `Account` 的三个方法：
+
+```go
+type Account struct {
+	Owner   string
+	balance int // 余额（分），小写，外部只能通过方法访问
+}
+```
+
+- `Deposit(amount int) error`：存款。`amount <= 0` 时返回错误，余额不变。
+- `Withdraw(amount int) error`：取款。`amount <= 0` 或余额不足时返回错误，余额不变。
+- `Balance() int`：返回当前余额。
+
+再实现构造函数 `NewAccount(owner string) *Account`，初始余额为 0。
+
+注意：修改余额的方法必须用**指针接收者**。
+--- solution
+package main
+
+import "errors"
+
+type Account struct {
+	Owner   string
+	balance int
+}
+
+func NewAccount(owner string) *Account {
+	return &Account{Owner: owner}
+}
+
+// @solution
+func (a *Account) Deposit(amount int) error {
+	if amount <= 0 {
+		return errors.New("存款金额必须大于 0")
+	}
+	a.balance += amount
+	return nil
+}
+
+func (a *Account) Withdraw(amount int) error {
+	if amount <= 0 {
+		return errors.New("取款金额必须大于 0")
+	}
+	if amount > a.balance {
+		return errors.New("余额不足")
+	}
+	a.balance -= amount
+	return nil
+}
+
+// @starter
+// func (a Account) Deposit(amount int) error {
+// 	a.balance += amount // TODO：值接收者改的是副本
+// 	return nil
+// }
+//
+// func (a Account) Withdraw(amount int) error {
+// 	a.balance -= amount // TODO
+// 	return nil
+// }
+//
+// @end
+func (a *Account) Balance() int {
+	return a.balance
+}
+--- test
+package main
+
+import "testing"
+
+func TestAccount(t *testing.T) {
+	acc := NewAccount("bo")
+	if err := acc.Deposit(100); err != nil {
+		t.Fatalf("Deposit(100) 返回错误：%v", err)
+	}
+	if err := acc.Withdraw(30); err != nil {
+		t.Fatalf("Withdraw(30) 返回错误：%v", err)
+	}
+	if got := acc.Balance(); got != 70 {
+		t.Fatalf("存 100 取 30 后余额是 %d，期望 70", got)
+	}
+}
+
+func TestAccountErrors(t *testing.T) {
+	acc := NewAccount("bo")
+	acc.Deposit(50)
+	if err := acc.Withdraw(80); err == nil {
+		t.Error("余额不足时 Withdraw 应该返回错误")
+	}
+	if err := acc.Deposit(0); err == nil {
+		t.Error("Deposit(0) 应该返回错误")
+	}
+	if err := acc.Deposit(-10); err == nil {
+		t.Error("Deposit(-10) 应该返回错误")
+	}
+	if err := acc.Withdraw(-1); err == nil {
+		t.Error("Withdraw(-1) 应该返回错误")
+	}
+	if got := acc.Balance(); got != 50 {
+		t.Fatalf("失败的操作不应该改变余额：余额是 %d，期望 50", got)
+	}
+}
+
+func TestAccountValueVariable(t *testing.T) {
+	var acc Account // 普通变量，调用指针方法时 Go 会自动取地址
+	acc.Deposit(10)
+	if acc.Balance() != 10 {
+		t.Fatalf("余额是 %d，期望 10", acc.Balance())
+	}
+}
+--- explain
+**思路**
+
+余额要在方法里被修改，所以 `Deposit` / `Withdraw` 必须是指针接收者 `(a *Account)`；先校验、校验通过再改余额。
+
+**代码讲解**
+
+1. `NewAccount` 返回 `*Account`：调用方拿到的是指针，所有方法都作用在同一个对象上。
+2. `func (a *Account) Deposit(...)`：`a` 指向调用者的那个 Account，`a.balance += amount` 修改的是原对象（`a.balance` 是 `(*a).balance` 的简写）。
+3. 失败时直接 `return errors.New(...)`，余额还没动过，所以“失败不改变状态”自然成立。
+4. 第三个测试里 `acc` 是普通变量，`acc.Deposit(10)` 会被编译器改写成 `(&acc).Deposit(10)`。
+
+**易错点**
+
+- 起始代码用值接收者，方法里改的是副本，编译完全通过，但余额永远不变。
+- 先扣钱再检查余额，失败时还得记得恢复，容易出错；先校验后修改更稳。
+
+=== learn-09-2
+title: 嵌入：给模型加上时间戳
+--- desc
+已有嵌入类型：
+
+```go
+type Timestamps struct {
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+```
+
+1. 给 `*Timestamps` 实现方法 `Touch(now time.Time)`：如果 `CreatedAt` 是零值，同时设置 `CreatedAt` 和 `UpdatedAt`；否则只更新 `UpdatedAt`。（用 `t.CreatedAt.IsZero()` 判断零值时间。）
+2. 定义 `type Post struct`，**嵌入** `Timestamps`，并有 `Title string` 字段，让 `post.Touch(now)` 可以直接调用。
+
+时间通过参数传入而不是在方法里调用 `time.Now()`，这样测试结果是确定的。
+--- solution
+package main
+
+import "time"
+
+type Timestamps struct {
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (t *Timestamps) Touch(now time.Time) {
+	// @solution
+	if t.CreatedAt.IsZero() {
+		t.CreatedAt = now
+	}
+	t.UpdatedAt = now
+	// @end
+}
+
+type Post struct {
+	// @solution
+	Timestamps
+	// @starter
+	// Timestamps Timestamps // TODO：这是一个普通字段，不是嵌入
+	// @end
+	Title string
+}
+--- test
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+type toucher interface{ Touch(time.Time) }
+
+func TestPostTouch(t *testing.T) {
+	t1 := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	t2 := t1.Add(time.Hour)
+
+	p := &Post{Title: "hello"}
+	var x any = p
+	tc, ok := x.(toucher)
+	if !ok {
+		t.Fatal("*Post 没有 Touch 方法：Post 应该嵌入 Timestamps")
+	}
+	tc.Touch(t1)
+	tc.Touch(t2)
+	if !p.Timestamps.CreatedAt.Equal(t1) || !p.Timestamps.UpdatedAt.Equal(t2) {
+		t.Fatalf("CreatedAt=%v UpdatedAt=%v，期望 CreatedAt=%v UpdatedAt=%v",
+			p.Timestamps.CreatedAt, p.Timestamps.UpdatedAt, t1, t2)
+	}
+}
+
+func TestTimestampsTouch(t *testing.T) {
+	now := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
+	var ts Timestamps
+	ts.Touch(now)
+	if !ts.CreatedAt.Equal(now) || !ts.UpdatedAt.Equal(now) {
+		t.Fatalf("第一次 Touch 应该同时设置 CreatedAt 和 UpdatedAt，得到 %+v", ts)
+	}
+}
+--- explain
+**思路**
+
+`Touch` 先看 `CreatedAt` 有没有设置过；`Post` 里只写类型名 `Timestamps` 就是嵌入，`Timestamps` 的方法会被提升到 `Post` 上。
+
+**代码讲解**
+
+1. `time.Time` 的零值是 `0001-01-01 00:00:00 UTC`，判断它要用 `IsZero()` 方法。
+2. 嵌入字段的字段名就是类型名，所以仍然可以写 `p.Timestamps.CreatedAt`，也可以简写成 `p.CreatedAt`。
+3. `Touch` 是 `*Timestamps` 的方法，嵌入后 `*Post` 的方法集里也有它，所以 `*Post` 满足测试里的 `toucher` 接口。
+4. 测试里用 `x.(toucher)` 做类型断言，在运行时检查有没有这个方法，这样起始代码也能编译。
+
+**易错点**
+
+- 写成 `Timestamps Timestamps` 是普通的具名字段，方法不会提升，只能 `p.Timestamps.Touch(now)`。
+- 比较 `time.Time` 用 `Equal`，不要用 `==`（`==` 还会比较时区等内部字段）。

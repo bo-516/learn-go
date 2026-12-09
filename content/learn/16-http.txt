@@ -1,0 +1,450 @@
+=== learn-16
+title: JSON API 实战：用 net/http 写一个待办接口
+summary: 只用标准库写一个待办事项 API：Go 1.22 路由模式、读写 JSON、状态码、并发安全的内存存储，以及用 httptest 测试。
+syntax: http, json, struct-tag, mutex, strconv, error-wrap
+--- body
+前面 15 课的知识在这里全部用上。不需要任何框架，标准库就能写出生产可用的 HTTP 服务。
+
+**最小的服务**
+
+```go
+package main
+
+import (
+	"log"
+	"net/http"
+)
+
+func main() {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok"))
+	})
+	log.Println("listening on :8080")
+	log.Fatal(http.ListenAndServe(":8080", mux))
+}
+```
+
+`curl localhost:8080/health` 就能看到 `ok`。每个请求都在独立的 goroutine 里处理。
+
+**路由模式（Go 1.22+）**
+
+Go 1.22 起，`ServeMux` 支持在模式里写 HTTP 方法和路径参数，大多数项目已经不需要第三方路由库：
+
+```go
+mux.HandleFunc("GET /todos", listTodos)
+mux.HandleFunc("POST /todos", createTodo)
+mux.HandleFunc("GET /todos/{id}", getTodo)
+
+func getTodo(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id") // 字符串，需要自己转换和校验
+	...
+}
+```
+
+方法不匹配时自动返回 `405 Method Not Allowed`，路径不匹配返回 `404`。
+
+**读写 JSON**
+
+```go
+type Todo struct {
+	ID    int    `json:"id"`
+	Title string `json:"title"`
+	Done  bool   `json:"done"`
+}
+
+// 读请求体
+var in struct {
+	Title string `json:"title"`
+}
+if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	http.Error(w, "invalid JSON", http.StatusBadRequest)
+	return
+}
+
+// 写响应：先设置头，再写状态码，最后写正文（顺序不能反）
+w.Header().Set("Content-Type", "application/json")
+w.WriteHeader(http.StatusCreated)
+json.NewEncoder(w).Encode(todo)
+```
+
+**handler 用结构体承载依赖**
+
+```go
+type Server struct {
+	mu     sync.Mutex
+	todos  map[int]Todo
+	nextID int
+}
+
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /todos/{id}", s.getTodo) // 方法值：绑定了 s 的函数
+	return mux
+}
+```
+
+存储被多个请求（多个 goroutine）同时访问，所以要加锁。真实项目里把 map 换成数据库（`database/sql`），结构基本不变。
+
+**用 httptest 测试，不用真的监听端口**
+
+```go
+req := httptest.NewRequest("GET", "/todos/1", nil)
+rec := httptest.NewRecorder()
+handler.ServeHTTP(rec, req)
+// rec.Code 是状态码，rec.Body 是响应正文
+```
+
+**接下来可以学什么**
+
+- 中间件：`func(next http.Handler) http.Handler`，做日志、鉴权、recover。
+- `http.Server{ReadTimeout: ..., WriteTimeout: ...}` 配置超时，`srv.Shutdown(ctx)` 优雅退出。
+- `log/slog` 结构化日志、`database/sql` 访问数据库、`context` 贯穿请求的取消与超时。
+- 题库页的 Web 和数据库分类里有大量这方面的题目和练习。
+--- compare
+同一个接口，Express 和 Go 标准库的写法：
+
+```ts
+import express from "express";
+
+const app = express();
+app.use(express.json());
+const todos = new Map<number, Todo>();
+
+app.get("/todos/:id", (req, res) => {
+  const todo = todos.get(Number(req.params.id));
+  if (!todo) return res.status(404).json({ error: "not found" });
+  res.json(todo);
+});
+
+app.listen(8080);
+```
+
+```go
+func main() {
+	s := &Server{todos: map[int]Todo{}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /todos/{id}", s.getTodo)
+	log.Fatal(http.ListenAndServe(":8080", mux))
+}
+
+func (s *Server) getTodo(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid id"})
+		return
+	}
+	s.mu.Lock()
+	todo, ok := s.todos[id]
+	s.mu.Unlock()
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, todo)
+}
+```
+
+请求体校验：TS 常用 zod；Go 解码到结构体后手动校验（或者用 validator 这类库读 `validate` 标签）。
+
+```ts
+const Body = z.object({ title: z.string().min(1) });
+const parsed = Body.safeParse(req.body);
+if (!parsed.success) return res.status(400).json(parsed.error);
+```
+
+```go
+var in struct {
+	Title string `json:"title"`
+}
+if err := json.NewDecoder(r.Body).Decode(&in); err != nil || strings.TrimSpace(in.Title) == "" {
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "title is required"})
+	return
+}
+```
+--- pitfalls
+- 写响应的顺序：`w.Header().Set(...)` → `w.WriteHeader(code)` → 写正文。先写了正文再设置头或状态码都不会生效（状态码会变成 200）。
+- 调用 `http.Error` 或写完错误响应后一定要 `return`，否则会继续往下执行。
+- handler 会被并发调用，共享的 map、计数器必须加锁。
+- 结构体字段小写，或者忘了写 `json` 标签，返回的 JSON 字段名就会不对（没有标签时用的是字段名原样，如 `Title`）。
+- `http.ListenAndServe` 默认没有任何超时，生产环境要用 `http.Server` 配置 `ReadHeaderTimeout` 等超时。
+- 在 handler 里启动的 goroutine 发生 panic 不会被 net/http 恢复，会让整个进程崩溃（之前讲 panic / recover 时提到过）。
+--- practice
+把练习里的服务真正跑起来：
+
+1. 在本地新建模块，把练习 1 的参考答案复制进 `main.go`，加上 `main` 函数，用 `http.ListenAndServe(":8080", NewServer())` 启动。
+2. 用 curl 依次调用：创建两条待办、列出全部、查询一条不存在的 id、提交一个空标题。
+3. 观察每个请求返回的状态码（`curl -i` 会显示响应头）。
+--- practice-answer
+```go
+func main() {
+	log.Println("listening on :8080")
+	log.Fatal(http.ListenAndServe(":8080", NewServer()))
+}
+```
+
+```bash
+go run .
+
+curl -i -X POST localhost:8080/todos -d '{"title":"学 Go"}'   # 201 {"id":1,"title":"学 Go","done":false}
+curl -i -X POST localhost:8080/todos -d '{"title":"写 API"}'  # 201 {"id":2,...}
+curl -i localhost:8080/todos                                  # 200 [{"id":1,...},{"id":2,...}]
+curl -i localhost:8080/todos/99                               # 404 {"error":"not found"}
+curl -i -X POST localhost:8080/todos -d '{"title":"  "}'      # 400 {"error":"title is required"}
+curl -i -X DELETE localhost:8080/todos                        # 405 Method Not Allowed
+```
+
+最后一个请求没有写任何代码，是 Go 1.22 的 `ServeMux` 根据 `GET /todos`、`POST /todos` 这两个模式自动返回的 405。
+
+=== learn-16-1
+title: 待办事项 API
+race: true
+--- desc
+实现 `NewServer() http.Handler`，提供一个内存中的待办事项 API：
+
+```go
+type Todo struct {
+	ID    int    `json:"id"`
+	Title string `json:"title"`
+	Done  bool   `json:"done"`
+}
+```
+
+| 方法和路径 | 行为 |
+| --- | --- |
+| `POST /todos` | 请求体 `{"title": "..."}`。JSON 无效或标题去掉首尾空白后为空 → `400` + `{"error": "title is required"}`；成功 → `201` + 新建的 Todo（ID 从 1 开始自增） |
+| `GET /todos` | `200` + 按 ID 升序排列的数组；没有数据时返回 `[]`，不能是 `null` |
+| `GET /todos/{id}` | 存在 → `200` + Todo；id 不是正整数 → `400` + `{"error": "invalid id"}`；不存在 → `404` + `{"error": "not found"}` |
+
+所有响应的 `Content-Type` 都是 `application/json`。服务会被并发访问（测试用 `-race` 运行），存储要加锁。
+
+起始代码已经搭好了路由和 `writeJSON` 辅助函数，你需要补全三个 handler。
+--- solution
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+type Todo struct {
+	ID    int    `json:"id"`
+	Title string `json:"title"`
+	Done  bool   `json:"done"`
+}
+
+type Server struct {
+	mu     sync.Mutex
+	todos  map[int]Todo
+	nextID int
+}
+
+func NewServer() http.Handler {
+	s := &Server{todos: map[int]Todo{}, nextID: 1}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /todos", s.list)
+	mux.HandleFunc("POST /todos", s.create)
+	mux.HandleFunc("GET /todos/{id}", s.get)
+	return mux
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func (s *Server) list(w http.ResponseWriter, r *http.Request) {
+	// @solution
+	s.mu.Lock()
+	out := make([]Todo, 0, len(s.todos))
+	for _, t := range s.todos {
+		out = append(out, t)
+	}
+	s.mu.Unlock()
+	slices.SortFunc(out, func(a, b Todo) int { return a.ID - b.ID })
+	writeJSON(w, http.StatusOK, out)
+	// @starter
+	// var out []Todo // TODO
+	// writeJSON(w, http.StatusOK, out)
+	// @end
+}
+
+func (s *Server) create(w http.ResponseWriter, r *http.Request) {
+	// @solution
+	var in struct {
+		Title string `json:"title"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || strings.TrimSpace(in.Title) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "title is required"})
+		return
+	}
+	s.mu.Lock()
+	t := Todo{ID: s.nextID, Title: strings.TrimSpace(in.Title)}
+	s.todos[t.ID] = t
+	s.nextID++
+	s.mu.Unlock()
+	writeJSON(w, http.StatusCreated, t)
+	// @starter
+	// writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "TODO"})
+	// @end
+}
+
+func (s *Server) get(w http.ResponseWriter, r *http.Request) {
+	// @solution
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid id"})
+		return
+	}
+	s.mu.Lock()
+	t, ok := s.todos[id]
+	s.mu.Unlock()
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+	// @starter
+	// writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "TODO"})
+	// @end
+}
+--- test
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func do(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	var req *http.Request
+	if body == "" {
+		req = httptest.NewRequest(method, path, nil)
+	} else {
+		req = httptest.NewRequest(method, path, strings.NewReader(body))
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestCreateAndGet(t *testing.T) {
+	h := NewServer()
+	rec := do(t, h, "POST", "/todos", `{"title": "  学 Go  "}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /todos 状态码 %d，期望 201，正文 %s", rec.Code, rec.Body)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("Content-Type = %q，期望 application/json", ct)
+	}
+	var created Todo
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("响应不是合法的 JSON：%v，正文 %s", err, rec.Body)
+	}
+	if created.ID != 1 || created.Title != "学 Go" || created.Done {
+		t.Fatalf("创建结果 %+v，期望 {ID:1 Title:学 Go Done:false}", created)
+	}
+
+	rec = do(t, h, "GET", "/todos/1", "")
+	var got Todo
+	json.Unmarshal(rec.Body.Bytes(), &got)
+	if rec.Code != http.StatusOK || got != created {
+		t.Fatalf("GET /todos/1 = %d %s，期望 200 和刚创建的 Todo", rec.Code, rec.Body)
+	}
+}
+
+func TestValidation(t *testing.T) {
+	h := NewServer()
+	for _, body := range []string{`{"title": "   "}`, `{}`, `not json`} {
+		rec := do(t, h, "POST", "/todos", body)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "title is required") {
+			t.Errorf("POST %s = %d %s，期望 400 和 title is required", body, rec.Code, rec.Body)
+		}
+	}
+	for path, code := range map[string]int{"/todos/abc": 400, "/todos/0": 400, "/todos/99": 404} {
+		rec := do(t, h, "GET", path, "")
+		if rec.Code != code {
+			t.Errorf("GET %s 状态码 %d，期望 %d", path, rec.Code, code)
+		}
+	}
+	rec := do(t, h, "GET", "/todos/99", "")
+	if !strings.Contains(rec.Body.String(), `"error":"not found"`) {
+		t.Errorf("GET /todos/99 正文 %s，期望包含 {\"error\":\"not found\"}", rec.Body)
+	}
+}
+
+func TestListEmptyAndOrder(t *testing.T) {
+	h := NewServer()
+	rec := do(t, h, "GET", "/todos", "")
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("空列表 = %d %q，期望 200 和 []", rec.Code, rec.Body)
+	}
+	for _, title := range []string{"a", "b", "c"} {
+		do(t, h, "POST", "/todos", `{"title": "`+title+`"}`)
+	}
+	rec = do(t, h, "GET", "/todos", "")
+	var list []Todo
+	json.Unmarshal(rec.Body.Bytes(), &list)
+	if len(list) != 3 || list[0].ID != 1 || list[1].ID != 2 || list[2].ID != 3 || list[2].Title != "c" {
+		t.Fatalf("GET /todos = %s，期望按 ID 升序的 3 条", rec.Body)
+	}
+}
+
+func TestConcurrentCreate(t *testing.T) {
+	h := NewServer()
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			do(t, h, "POST", "/todos", `{"title": "x"}`)
+			do(t, h, "GET", "/todos", "")
+		}()
+	}
+	wg.Wait()
+	var list []Todo
+	json.Unmarshal(do(t, h, "GET", "/todos", "").Body.Bytes(), &list)
+	if len(list) != 20 {
+		t.Fatalf("并发创建 20 条后列表里有 %d 条", len(list))
+	}
+	seen := map[int]bool{}
+	for _, td := range list {
+		if seen[td.ID] {
+			t.Fatalf("ID %d 重复了", td.ID)
+		}
+		seen[td.ID] = true
+	}
+}
+--- explain
+**思路**
+
+`Server` 结构体持有存储和锁，三个 handler 都是它的方法；路由交给 Go 1.22 的 `ServeMux` 模式匹配，handler 里只关心解析输入、操作存储、写响应。
+
+**代码讲解**
+
+1. `mux.HandleFunc("GET /todos/{id}", s.get)`：`s.get` 是方法值，已经绑定了 `s`，类型正好是 `func(http.ResponseWriter, *http.Request)`。
+2. `writeJSON` 统一了“设置头 → 写状态码 → 编码正文”的顺序。
+3. `list`：`make([]Todo, 0, ...)` 保证没有数据时编码成 `[]` 而不是 `null`；map 遍历顺序随机，所以要 `slices.SortFunc` 按 ID 排序。持锁期间只复制数据，排序和写响应放在锁外，锁持有的时间越短越好。
+4. `create`：用匿名结构体只解码需要的字段；`Decode` 出错（不是 JSON）和标题为空返回同样的 400。分配 ID 和写 map 必须在同一段锁里完成，否则两个并发请求可能拿到同一个 ID。
+5. `get`：`r.PathValue("id")` 取路径参数，`strconv.Atoi` 失败或不是正数返回 400，不存在返回 404。
+6. 测试用 `httptest.NewRequest` + `NewRecorder` 直接调用 `ServeHTTP`，不需要监听端口，又快又稳定。
+
+**易错点**
+
+- `var out []Todo` 是 nil 切片，编码出来是 `null`，前端拿到 `null.map` 会报错。
+- 在锁外读 `s.nextID`、锁内写 map，`-race` 会报告数据竞争，并发创建时还会出现重复 ID。
+- 写错误响应后忘记 `return`，会接着执行后面的逻辑，响应里出现两段 JSON。
+
+**延伸**
+
+试着加上 `PATCH /todos/{id}`（把 `done` 改成 true）和 `DELETE /todos/{id}`（成功返回 `204 No Content`），再给所有路由包一层记录耗时的日志中间件。

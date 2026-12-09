@@ -1,0 +1,225 @@
+=== learn-08
+title: map：键值对
+summary: map 的创建、读写、comma-ok 判断键是否存在、遍历顺序随机，以及 nil map 的坑。
+syntax: map, map-commaok, range-map, set-struct, strings
+--- body
+**创建和读写**
+
+```go
+ages := map[string]int{"bo": 18, "amy": 20} // 字面量
+scores := make(map[string]int)              // 空 map，可以写入
+
+ages["tom"] = 30          // 写入或覆盖
+fmt.Println(ages["bo"])   // 18
+fmt.Println(ages["nobody"]) // 0：不存在的键返回值类型的零值，不会报错
+delete(ages, "amy")       // 删除，键不存在也不会报错
+fmt.Println(len(ages))    // 键的数量
+```
+
+**comma-ok：区分“不存在”和“值就是零值”**
+
+```go
+age, ok := ages["nobody"]
+if !ok {
+	fmt.Println("没有这个人")
+}
+
+if v, ok := cache[key]; ok { // 配合 if 初始化语句，非常常见
+	return v
+}
+```
+
+**遍历：顺序是随机的**
+
+```go
+for name, age := range ages {
+	fmt.Println(name, age) // 每次运行顺序都可能不同
+}
+```
+
+需要稳定顺序时，先把键取出来排序：`keys := slices.Sorted(maps.Keys(ages))`（Go 1.23+），再按 keys 遍历。
+
+**用 map 做集合**
+
+Go 没有 Set 类型，用 `map[T]struct{}`（值不占内存）或 `map[T]bool`：
+
+```go
+seen := map[string]struct{}{}
+seen["go"] = struct{}{}
+if _, ok := seen["go"]; ok { /* 已存在 */ }
+```
+
+**键的类型**
+
+键必须是可以用 `==` 比较的类型：数字、字符串、布尔、指针、所有字段都可比较的结构体、数组都行；切片、map、函数不能做键。
+--- compare
+TS 有对象字面量和 `Map` 两种；Go 的 map 更接近 `Map`，但读取不存在的键得到零值而不是 `undefined`。
+
+```ts
+const ages = new Map<string, number>([["bo", 18]]);
+ages.set("tom", 30);
+ages.get("nobody");       // undefined
+ages.has("bo");           // true
+ages.delete("tom");
+for (const [k, v] of ages) {} // 按插入顺序
+```
+
+```go
+ages := map[string]int{"bo": 18}
+ages["tom"] = 30
+_ = ages["nobody"]       // 0
+_, has := ages["bo"]     // true
+delete(ages, "tom")
+for k, v := range ages {} // 随机顺序
+```
+
+集合：
+
+```ts
+const seen = new Set<string>();
+seen.add("go");
+seen.has("go");
+```
+
+```go
+seen := map[string]struct{}{}
+seen["go"] = struct{}{}
+_, ok := seen["go"]
+```
+--- pitfalls
+- **nil map 可以读、不能写**：`var m map[string]int` 之后 `m["a"] = 1` 会 panic（`assignment to entry in nil map`）。先 `make` 或用字面量初始化。结构体里的 map 字段尤其容易忘。
+- 不要依赖遍历顺序，测试里断言 map 遍历结果的顺序会时好时坏。
+- map 不是并发安全的：多个 goroutine 同时写会直接崩溃（`fatal error: concurrent map writes`，recover 不住），要加 `sync.Mutex` 或用 `sync.Map`。
+- map 是引用语义：把 map 传给函数，函数里的修改调用方能看到（和切片的元素一样）。
+- `m[k].Field = 1` 不能编译（map 的元素不可寻址）；值是结构体时要整个取出来改完再放回去，或者存指针。
+
+=== learn-08-1
+title: 统计单词出现次数
+--- desc
+实现 `WordCount(s string) map[string]int`，统计每个单词出现的次数：
+
+- 单词之间用任意空白分隔（用 `strings.Fields` 切分）；
+- 不区分大小写，统一按小写统计（用 `strings.ToLower`）；
+- 空字符串返回一个空 map（不能是 nil，调用方可能会往里写）。
+
+例如 `WordCount("Go is fun go")` 返回 `map[fun:1 go:2 is:1]`。
+--- solution
+package main
+
+import "strings"
+
+func WordCount(s string) map[string]int {
+	// @solution
+	counts := make(map[string]int)
+	for _, w := range strings.Fields(s) {
+		counts[strings.ToLower(w)]++
+	}
+	return counts
+	// @starter
+	// var counts map[string]int // TODO：nil map 不能写
+	// for _, w := range strings.Fields(s) {
+	// 	counts[w]++
+	// }
+	// return counts
+	// @end
+}
+--- test
+package main
+
+import (
+	"maps"
+	"testing"
+)
+
+func TestWordCount(t *testing.T) {
+	got := WordCount("Go is fun go\n IS  great")
+	want := map[string]int{"go": 2, "is": 2, "fun": 1, "great": 1}
+	if !maps.Equal(got, want) {
+		t.Fatalf("WordCount = %v，期望 %v", got, want)
+	}
+}
+
+func TestWordCountEmpty(t *testing.T) {
+	got := WordCount("   ")
+	if got == nil {
+		t.Fatal("空字符串应该返回空 map，不能是 nil")
+	}
+	if len(got) != 0 {
+		t.Fatalf("空字符串应该返回空 map，得到 %v", got)
+	}
+	got["x"] = 1 // 调用方可以继续写入
+}
+--- explain
+**思路**
+
+`make` 一个 map，遍历切分后的单词，转小写后计数加一。
+
+**代码讲解**
+
+1. `make(map[string]int)`：创建一个可写的空 map。
+2. `strings.Fields(s)` 按任意连续空白（空格、换行、Tab）切分，并自动去掉首尾空白。
+3. `counts[key]++`：键不存在时读到零值 0，加一后写回，所以不需要先判断是否存在。
+
+**易错点**
+
+- 起始代码的 `var counts map[string]int` 是 nil map，第一次写入就 panic。
+- 测试用 `maps.Equal` 比较内容（Go 1.21+），map 本身不能用 `==` 比较。
+
+=== learn-08-2
+title: 按首字母分组
+--- desc
+实现 `GroupByFirst(words []string) map[string][]string`：按单词的**第一个字符**分组，组内保持原来的顺序，跳过空字符串。
+
+例如 `GroupByFirst([]string{"go", "gin", "redis", "grpc"})` 返回 `map[g:[go gin grpc] r:[redis]]`。
+
+单词可能是中文，所以“第一个字符”要按 rune 取（提示：`[]rune(w)[0]`，或者 `for _, r := range w { ...; break }`）。
+--- solution
+package main
+
+func GroupByFirst(words []string) map[string][]string {
+	groups := map[string][]string{}
+	// @solution
+	for _, w := range words {
+		if w == "" {
+			continue
+		}
+		first := string([]rune(w)[0])
+		groups[first] = append(groups[first], w)
+	}
+	// @end
+	return groups
+}
+--- test
+package main
+
+import (
+	"maps"
+	"slices"
+	"testing"
+)
+
+func TestGroupByFirst(t *testing.T) {
+	got := GroupByFirst([]string{"go", "gin", "", "redis", "grpc", "数据库", "数组"})
+	want := map[string][]string{
+		"g": {"go", "gin", "grpc"},
+		"r": {"redis"},
+		"数": {"数据库", "数组"},
+	}
+	if !maps.EqualFunc(got, want, slices.Equal[[]string]) {
+		t.Fatalf("GroupByFirst = %q\n期望 %q", got, want)
+	}
+}
+--- explain
+**思路**
+
+遍历单词，算出分组的键，然后 `groups[key] = append(groups[key], w)`。
+
+**代码讲解**
+
+1. `continue` 跳过空字符串，否则 `[]rune(w)[0]` 会越界 panic。
+2. `string([]rune(w)[0])`：取第一个 rune 再转回字符串，中文也能正确分组。
+3. `groups[first]` 第一次读取时是 nil 切片，`append` 到 nil 切片完全没问题，这是 map + 切片的惯用写法。
+
+**易错点**
+
+- 用 `w[:1]` 或 `w[0]` 取首字母是按字节取的，中文会得到半个字符。

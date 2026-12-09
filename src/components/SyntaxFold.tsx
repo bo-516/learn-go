@@ -13,14 +13,20 @@ export function SyntaxFold({ ids }: { ids: string[] }) {
   );
 }
 
-function SyntaxPicker({ ids }: { ids: string[] }) {
+export function SyntaxPicker({
+  ids,
+  hint = "参考答案里用到了这些语法，点一个查看讲解、写法和易错点。",
+}: {
+  ids: string[];
+  hint?: string;
+}) {
   const cards = useSyntaxCards();
   const [active, setActive] = useState<string | null>(null);
   if (!cards) return <p className="syntax-hint">正在加载语法卡片…</p>;
   const card = active ? cards.get(active) : undefined;
   return (
     <>
-      <p className="syntax-hint">参考答案里用到了这些语法，点一个查看讲解、写法和易错点。</p>
+      <p className="syntax-hint">{hint}</p>
       <div className="syntax-chips">
         {ids.map((id) => {
           const c = cards.get(id);

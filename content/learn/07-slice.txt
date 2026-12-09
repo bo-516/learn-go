@@ -1,0 +1,247 @@
+=== learn-07
+title: 数组与切片：len、cap、append
+summary: 定长数组和动态切片的区别，切片“共享底层数组”的特性，以及 append 为什么必须接住返回值。
+syntax: array, slice-make, slice-expr, append, copy, range-slice
+--- body
+**数组：长度是类型的一部分，很少直接用**
+
+```go
+var a [3]int            // [0 0 0]，长度固定为 3
+b := [3]int{1, 2, 3}
+c := b                  // 数组是值类型：c 是完整的拷贝
+c[0] = 100              // b 不受影响
+```
+
+`[3]int` 和 `[4]int` 是两种不同的类型。日常代码几乎都用切片。
+
+**切片：Go 里的“动态数组”**
+
+切片本身是一个很小的结构体：**指向底层数组的指针 + 长度 len + 容量 cap**。
+
+```go
+s := []int{1, 2, 3}          // 字面量
+s2 := make([]int, 3)         // 长度 3，元素都是零值：[0 0 0]
+s3 := make([]int, 0, 10)     // 长度 0、容量 10：准备 append 的空切片
+var s4 []int                 // nil 切片：len 0，可以直接 append、range
+
+s = append(s, 4, 5)          // 追加元素，必须用返回值覆盖原变量
+fmt.Println(len(s), cap(s))  // 5 6（容量增长策略由运行时决定）
+```
+
+**切片表达式 s[i:j]：共享同一块内存**
+
+```go
+nums := []int{0, 1, 2, 3, 4}
+part := nums[1:3]  // [1 2]，包含 i 不包含 j
+part[0] = 100      // nums 也变成 [0 100 2 3 4]！
+```
+
+`nums[1:3]` 不复制数据，只是新建了一个“窗口”。需要独立的副本时：
+
+```go
+cp := make([]int, len(part))
+copy(cp, part)              // 或者 cp := slices.Clone(part)（Go 1.21+）
+```
+
+**append 的规则**
+
+- 容量够：直接写进原底层数组，返回的切片和原切片共享内存。
+- 容量不够：分配一个更大的新数组，把旧数据拷过去，返回的切片指向新数组。
+
+所以永远写 `s = append(s, x)`。函数里 append 了参数切片，调用方是看不到长度变化的，要把新切片返回出去。
+
+**slices 包（Go 1.21+）**
+
+`slices.Contains`、`slices.Index`、`slices.Sort`、`slices.Reverse`、`slices.Equal`、`slices.Clone`…… 覆盖了 JS 数组方法的大部分常见需求。Go 没有内置 `map/filter/reduce` 方法，用 for 循环写，或者等学完泛型自己写一个。
+--- compare
+基本操作：
+
+```ts
+const s: number[] = [1, 2, 3];
+s.push(4);                 // 原地修改
+const part = s.slice(1, 3); // 复制出新数组
+part[0] = 100;             // s 不受影响
+const has = s.includes(2);
+const evens = s.filter((n) => n % 2 === 0);
+```
+
+```go
+s := []int{1, 2, 3}
+s = append(s, 4)       // 返回新切片，要接住
+part := s[1:3]         // 不复制！和 s 共享内存
+part[0] = 100          // s[1] 也变成 100
+has := slices.Contains(s, 2)
+var evens []int
+for _, n := range s {
+	if n%2 == 0 {
+		evens = append(evens, n)
+	}
+}
+```
+
+越界：TS 读越界得到 `undefined`；Go 直接 panic。
+
+```ts
+const arr = [1, 2, 3];
+arr[10];       // undefined
+arr.at(-1);    // 3
+```
+
+```go
+arr := []int{1, 2, 3}
+// arr[10]          // panic: index out of range [10] with length 3
+last := arr[len(arr)-1] // 3，Go 没有负数下标
+_ = last
+```
+--- pitfalls
+- `append(s, x)` 不接住返回值，元素等于没加（编译器会报 `value computed is not used`）。
+- `s[i:j]` 和原切片共享内存：修改子切片、或者对子切片 append（容量还够时），都可能改到原切片的数据。
+- 下标越界、`s[len(s)]` 都会 panic，读取前先检查长度。
+- `nil` 切片和空切片 `[]int{}` 用起来几乎一样（len 都是 0），但编码成 JSON 时分别是 `null` 和 `[]`；API 返回列表时想要 `[]` 就初始化成空切片。
+- 切片不能用 `==` 比较（只能和 `nil` 比），比较内容用 `slices.Equal`。
+
+=== learn-07-1
+title: Filter：按条件筛选
+--- desc
+实现 `Filter(nums []int, keep func(int) bool) []int`，返回 `keep` 返回 true 的元素组成的**新切片**，保持原来的顺序。
+
+- 不能修改传入的 `nums`；
+- 没有符合条件的元素时返回长度为 0 的切片（`nil` 或空切片都可以）。
+
+例如 `Filter([]int{1, 2, 3, 4}, func(n int) bool { return n%2 == 0 })` 返回 `[2 4]`。
+--- solution
+package main
+
+func Filter(nums []int, keep func(int) bool) []int {
+	var out []int
+	// @solution
+	for _, n := range nums {
+		if keep(n) {
+			out = append(out, n)
+		}
+	}
+	// @end
+	return out
+}
+--- test
+package main
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestFilter(t *testing.T) {
+	nums := []int{1, 2, 3, 4, 5, 6}
+	even := func(n int) bool { return n%2 == 0 }
+	if got := Filter(nums, even); !slices.Equal(got, []int{2, 4, 6}) {
+		t.Fatalf("筛选偶数得到 %v，期望 [2 4 6]", got)
+	}
+	big := func(n int) bool { return n > 4 }
+	if got := Filter(nums, big); !slices.Equal(got, []int{5, 6}) {
+		t.Fatalf("筛选 >4 得到 %v，期望 [5 6]", got)
+	}
+	if got := Filter(nums, func(int) bool { return false }); len(got) != 0 {
+		t.Fatalf("没有符合条件的元素时应该返回空切片，得到 %v", got)
+	}
+	if !slices.Equal(nums, []int{1, 2, 3, 4, 5, 6}) {
+		t.Fatalf("传入的切片被修改了：%v", nums)
+	}
+}
+--- explain
+**思路**
+
+从一个 `nil` 切片开始，遍历原切片，符合条件就 append 到结果里。
+
+**代码讲解**
+
+1. `keep func(int) bool`：参数本身是一个函数，调用方可以传匿名函数，和 TS 的回调一样。
+2. `var out []int`：nil 切片可以直接 append，第一次 append 时才分配内存。
+3. `out = append(out, n)`：每次都接住返回值。
+
+**易错点**
+
+- 有一种“原地过滤”的写法 `out := nums[:0]` 能省内存，但它会覆盖 `nums` 的底层数组，调用方的数据就被改了，本题明确要求不能这样做。
+
+**延伸**
+
+学完第 14 课的泛型后，可以把它写成 `Filter[T any](s []T, keep func(T) bool) []T`，任意元素类型都能用。
+
+=== learn-07-2
+title: 删除指定位置的元素（不影响原切片）
+--- desc
+实现 `RemoveAt(s []string, i int) []string`，返回删掉下标 `i` 之后的**新切片**，原切片 `s` 的内容必须保持不变。`i` 越界时返回 `s` 的一个副本。
+
+例如 `RemoveAt([]string{"a", "b", "c"}, 1)` 返回 `["a" "c"]`，并且原来的切片仍然是 `["a" "b" "c"]`。
+--- solution
+package main
+
+func RemoveAt(s []string, i int) []string {
+	// @solution
+	out := make([]string, 0, len(s))
+	for j, v := range s {
+		if j != i {
+			out = append(out, v)
+		}
+	}
+	return out
+	// @starter
+	// if i < 0 || i >= len(s) {
+	// 	return s
+	// }
+	// return append(s[:i], s[i+1:]...) // TODO：会改到原切片
+	// @end
+}
+--- test
+package main
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestRemoveAt(t *testing.T) {
+	s := []string{"a", "b", "c", "d"}
+	got := RemoveAt(s, 1)
+	if !slices.Equal(got, []string{"a", "c", "d"}) {
+		t.Fatalf("RemoveAt(s, 1) = %q，期望 [a c d]", got)
+	}
+	if !slices.Equal(s, []string{"a", "b", "c", "d"}) {
+		t.Fatalf("原切片被修改成了 %q，期望保持 [a b c d]", s)
+	}
+}
+
+func TestRemoveAtEdges(t *testing.T) {
+	s := []string{"x", "y"}
+	if got := RemoveAt(s, 0); !slices.Equal(got, []string{"y"}) {
+		t.Errorf("RemoveAt(s, 0) = %q，期望 [y]", got)
+	}
+	if got := RemoveAt(s, 1); !slices.Equal(got, []string{"x"}) {
+		t.Errorf("RemoveAt(s, 1) = %q，期望 [x]", got)
+	}
+	got := RemoveAt(s, 5)
+	if !slices.Equal(got, s) {
+		t.Errorf("越界时应该返回原内容，得到 %q", got)
+	}
+	if len(got) > 0 {
+		got[0] = "changed"
+		if s[0] != "x" {
+			t.Errorf("越界时应该返回副本，修改返回值不能影响原切片")
+		}
+	}
+}
+--- explain
+**思路**
+
+新建一个切片，把除了第 `i` 个以外的元素逐个复制进去。新切片有自己的底层数组，怎么改都不会影响原切片。
+
+**代码讲解**
+
+1. `make([]string, 0, len(s))`：长度 0、容量足够，append 时不会再扩容。
+2. `for j, v := range s`：`j` 是下标，跳过 `j == i` 的那一个。
+3. `i` 越界时循环里不会跳过任何元素，自然就得到了一个完整的副本。
+
+**易错点**
+
+- 起始代码 `append(s[:i], s[i+1:]...)` 是常见的“删除”写法，但 `s[:i]` 和 `s` 共享底层数组且容量足够，append 会把后面的元素往前挪，**直接改写了原切片**：`s` 变成 `[a c d d]`。
+- Go 1.21 的 `slices.Delete` 也是原地修改，用之前先 `slices.Clone`。

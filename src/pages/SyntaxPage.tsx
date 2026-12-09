@@ -218,7 +218,8 @@ const PREVIEW = 8;
 
 function UsedBy({ ids }: { ids: string[] }) {
   const [all, setAll] = useState(false);
-  const bank = ids.filter((id) => !id.startsWith("lc-"));
+  const learn = ids.filter((id) => id.startsWith("learn-"));
+  const bank = ids.filter((id) => !id.startsWith("lc-") && !id.startsWith("learn-"));
   const lc = ids.filter((id) => id.startsWith("lc-"));
   const list = (title: string, xs: string[]) =>
     xs.length > 0 && (
@@ -239,7 +240,7 @@ function UsedBy({ ids }: { ids: string[] }) {
         </ul>
       </div>
     );
-  const more = bank.length > PREVIEW || lc.length > PREVIEW;
+  const more = bank.length > PREVIEW || lc.length > PREVIEW || learn.length > PREVIEW;
   return (
     <section className="used-by" aria-label="用到它的练习">
       <h3 className="tasks-title">
@@ -247,6 +248,7 @@ function UsedBy({ ids }: { ids: string[] }) {
         <span>{ids.length} 个</span>
       </h3>
       <div className="used-cols">
+        {list("基础入门", learn)}
         {list("面试题库", bank)}
         {list("LeetCode", lc)}
       </div>

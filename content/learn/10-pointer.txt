@@ -1,0 +1,264 @@
+=== learn-10
+title: 指针：Go 默认是拷贝
+summary: & 取地址、* 解引用，什么时候值会被拷贝，什么时候需要传指针，以及 range 变量是副本的坑。
+syntax: pointer, var-zero, range-slice
+--- body
+**最重要的一句话：Go 里赋值和传参都是拷贝值**
+
+```go
+type User struct{ Name string; Age int }
+
+func birthday(u User) { u.Age++ }     // 改的是副本
+
+u := User{Name: "Bo", Age: 18}
+birthday(u)
+fmt.Println(u.Age) // 18，没变
+```
+
+想让函数修改调用方的数据，就传**指针**：
+
+```go
+func birthday(u *User) { u.Age++ }    // u 存的是地址
+
+birthday(&u)       // & 取地址
+fmt.Println(u.Age) // 19
+```
+
+**两个操作符**
+
+- `&x`：取变量 `x` 的地址，得到类型 `*T` 的指针。
+- `*p`：解引用，读写指针指向的那个值。
+- 类型里的 `*User` 表示“指向 User 的指针”类型。
+
+```go
+n := 10
+p := &n      // p 的类型是 *int
+*p = 20      // 通过指针修改 n
+fmt.Println(n) // 20
+```
+
+访问结构体字段时 Go 会自动解引用：`p.Name` 等价于 `(*p).Name`，不需要 `->`。
+
+**哪些类型“看起来像引用”**
+
+切片、map、channel、函数、接口内部都带着指针，拷贝它们只拷贝那个小小的头部，所以：
+
+- 函数里修改切片的**元素**、修改 **map** 的内容，调用方能看到；
+- 但函数里 `append` 让切片变长、或者把参数整个重新赋值，调用方看不到。
+
+**什么时候用指针**
+
+- 需要修改调用方的数据；
+- 结构体很大，拷贝成本高；
+- 需要表达“没有值”：`*int` 可以是 `nil`，`int` 只能是 0；
+- 类型里有不能拷贝的字段（`sync.Mutex`）。
+
+小的、只读的值（坐标点、配置项、时间）直接传值就好，更简单也不容易出并发问题。
+
+**指针的零值是 nil**
+
+解引用 nil 指针会 panic：`invalid memory address or nil pointer dereference`。函数可能返回 nil 指针时，调用方要先检查。
+
+Go 有垃圾回收，返回局部变量的地址是安全的（编译器的逃逸分析会把它放到堆上），也没有指针运算。
+--- compare
+TS 里对象和数组永远按引用传递；Go 里结构体和数组默认按值拷贝。
+
+```ts
+type User = { name: string; age: number };
+
+function birthday(u: User) {
+  u.age++; // 改到了调用方的对象
+}
+
+const u = { name: "Bo", age: 18 };
+birthday(u);
+u.age; // 19
+const copy = { ...u }; // 想要副本得自己展开
+```
+
+```go
+type User struct {
+	Name string
+	Age  int
+}
+
+func birthday(u *User) { u.Age++ } // 想改调用方的数据，显式传指针
+
+u := User{Name: "Bo", Age: 18}
+birthday(&u) // u.Age == 19
+cp := u      // 直接赋值就是一份副本
+_ = cp
+```
+
+“可能没有值”：TS 用 `undefined` / `null`；Go 用指针的 `nil`。
+
+```ts
+type Req = { age?: number };
+if (req.age !== undefined) { /* 用户填了 */ }
+```
+
+```go
+type Req struct {
+	Age *int `json:"age,omitempty"`
+}
+
+if req.Age != nil { /* 用户填了，值是 *req.Age */ }
+```
+--- pitfalls
+- `for _, u := range users { u.Age++ }` 修改的是每个元素的副本，切片里的数据没变；要改元素用下标 `users[i].Age++`。
+- 解引用 nil 指针会 panic，接收指针参数的函数要考虑 nil 的情况。
+- 类型 `*User{}` 不是取地址的写法；取地址是 `&User{}`，`*` 写在类型前表示“指针类型”，写在表达式前表示“解引用”。
+- 把指向循环变量的指针存起来：Go 1.22 之前所有指针都指向同一个变量，1.22+ 每轮都是新变量，这个坑已经没了（go.mod 要声明 `go 1.22` 以上）。
+- 不要为了“性能”把所有东西都改成指针：小对象传值更快，指针会让对象逃逸到堆上、增加 GC 压力。
+
+=== learn-10-1
+title: 通过指针修改数据
+--- desc
+1. 实现 `Birthday(u *User)`：把 `u.Age` 加 1；`u` 是 `nil` 时什么都不做（不能 panic）。
+2. 实现 `Swap(a, b *int)`：交换两个指针指向的整数。
+
+```go
+type User struct {
+	Name string
+	Age  int
+}
+```
+--- solution
+package main
+
+type User struct {
+	Name string
+	Age  int
+}
+
+func Birthday(u *User) {
+	// @solution
+	if u == nil {
+		return
+	}
+	u.Age++
+	// @starter
+	// v := *u
+	// v.Age++ // TODO：改的是副本，而且 u 为 nil 时会 panic
+	// @end
+}
+
+func Swap(a, b *int) {
+	// @solution
+	*a, *b = *b, *a
+	// @starter
+	// a, b = b, a // TODO：只交换了两个局部指针变量
+	// @end
+}
+--- test
+package main
+
+import "testing"
+
+func TestBirthday(t *testing.T) {
+	u := User{Name: "Bo", Age: 18}
+	Birthday(&u)
+	Birthday(&u)
+	if u.Age != 20 {
+		t.Fatalf("调用两次 Birthday 后 Age = %d，期望 20", u.Age)
+	}
+}
+
+func TestBirthdayNil(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("Birthday(nil) panic 了：%v", r)
+		}
+	}()
+	Birthday(nil)
+}
+
+func TestSwap(t *testing.T) {
+	x, y := 1, 2
+	Swap(&x, &y)
+	if x != 2 || y != 1 {
+		t.Fatalf("Swap 之后 x=%d y=%d，期望 x=2 y=1", x, y)
+	}
+}
+--- explain
+**思路**
+
+拿到指针后，要通过解引用去改**指针指向的值**，而不是改指针变量本身。
+
+**代码讲解**
+
+1. `if u == nil { return }`：先处理 nil，避免 `u.Age` 解引用 nil 指针。
+2. `u.Age++` 等价于 `(*u).Age++`，改的是调用方的 User。
+3. `*a, *b = *b, *a`：读出两个值，再写回对方指向的位置。
+
+**易错点**
+
+- `v := *u` 把整个结构体复制了一份，改 `v` 不会影响 `*u`。
+- `a, b = b, a` 交换的是两个局部的指针变量，函数返回后什么都没变。
+
+=== learn-10-2
+title: range 变量是副本：批量改名
+--- desc
+实现 `RenameAll(users []User, from, to string) int`：把切片里所有 `Name == from` 的用户改名为 `to`，返回改了几个。
+
+要求直接修改传入切片里的元素（调用方能看到变化）。
+--- solution
+package main
+
+type User struct {
+	Name string
+	Age  int
+}
+
+func RenameAll(users []User, from, to string) int {
+	n := 0
+	// @solution
+	for i := range users {
+		if users[i].Name == from {
+			users[i].Name = to
+			n++
+		}
+	}
+	// @starter
+	// for _, u := range users {
+	// 	if u.Name == from {
+	// 		u.Name = to // TODO：u 是副本
+	// 		n++
+	// 	}
+	// }
+	// @end
+	return n
+}
+--- test
+package main
+
+import "testing"
+
+func TestRenameAll(t *testing.T) {
+	users := []User{{"bo", 18}, {"amy", 20}, {"bo", 30}}
+	n := RenameAll(users, "bo", "bob")
+	if n != 2 {
+		t.Fatalf("返回 %d，期望 2", n)
+	}
+	want := []string{"bob", "amy", "bob"}
+	for i, u := range users {
+		if u.Name != want[i] {
+			t.Fatalf("users[%d].Name = %q，期望 %q（要修改切片里的元素本身）", i, u.Name, want[i])
+		}
+	}
+}
+--- explain
+**思路**
+
+`for _, u := range users` 里的 `u` 是元素的拷贝；按下标 `users[i]` 访问才是切片里的那个元素。
+
+**代码讲解**
+
+1. `for i := range users`：只要下标。
+2. `users[i].Name = to`：直接写切片底层数组里的元素，调用方共享同一个底层数组，所以能看到变化。
+3. 切片本身是按值传进来的（拷贝了指针、长度、容量），但指针指向同一块数组。
+
+**易错点**
+
+- 起始代码的计数是对的，名字却一个都没改，这种 bug 测试不细很容易漏掉。
+- 另一种写法是 `for i := range users { u := &users[i]; u.Name = to }`，取元素地址再修改。

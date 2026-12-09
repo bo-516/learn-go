@@ -88,6 +88,9 @@ export const KEYS = {
   mastered: "go-iv-mastered-v1", // 与原页面保持一致，旧进度可以直接沿用
   passed: "learn-go:passed-v1",
   lcPassed: "learn-go:lc-passed-v1",
+  learnDone: "learn-go:learn-done-v1", // 基础入门：标记为已学完的课
+  learnPassed: "learn-go:learn-passed-v1", // 基础入门：通过的练习
+  learnLast: "learn-go:learn-last-v1", // 基础入门：上次看到的课
   code: (id: string) => `learn-go:code:${id}`,
   theme: "learn-go:theme", // index.html 的内联脚本也读这个 key
   hostedNote: "learn-go:hosted-note-v1",

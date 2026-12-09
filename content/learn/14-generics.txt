@@ -1,0 +1,353 @@
+=== learn-14
+title: 泛型入门
+summary: 类型参数、any / comparable 约束、自定义约束，以及什么时候该用泛型（Go 1.18+）。
+syntax: generics, constraint, sort-slices
+--- body
+Go 1.18 加入了泛型。写法和 TS 很像，只是类型参数用方括号。
+
+**泛型函数**
+
+```go
+func Map[T, U any](s []T, f func(T) U) []U {
+	out := make([]U, 0, len(s))
+	for _, v := range s {
+		out = append(out, f(v))
+	}
+	return out
+}
+
+names := Map([]int{1, 2}, strconv.Itoa) // 类型参数自动推导：T=int, U=string
+```
+
+**约束：类型参数能做什么**
+
+- `any`：任何类型，但只能做所有类型都支持的操作（赋值、传参）。
+- `comparable`：可以用 `==` / `!=` 比较，map 的键也要求这个。
+- `cmp.Ordered`（Go 1.21+）：可以用 `<` `>` 比较的类型（整数、浮点数、字符串）。
+- 自定义约束：接口里写类型集合。
+
+```go
+func Contains[T comparable](s []T, v T) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+type Number interface {
+	~int | ~int64 | ~float64 // ~int 表示“底层类型是 int 的所有类型”，包括 type Celsius int
+}
+
+func Sum[T Number](nums []T) T {
+	var total T // 零值
+	for _, n := range nums {
+		total += n
+	}
+	return total
+}
+```
+
+**泛型类型**
+
+```go
+type Stack[T any] struct {
+	items []T
+}
+
+func (s *Stack[T]) Push(v T) { s.items = append(s.items, v) }
+
+func (s *Stack[T]) Pop() (T, bool) {
+	var zero T
+	if len(s.items) == 0 {
+		return zero, false
+	}
+	v := s.items[len(s.items)-1]
+	s.items = s.items[:len(s.items)-1]
+	return v, true
+}
+
+var st Stack[string]
+st.Push("a")
+```
+
+**版本说明**
+
+- Go 1.18–1.26：方法不能有自己的类型参数，只能用所属类型的类型参数（上面的 `Stack[T]`）。
+- Go 1.27 起允许**泛型方法**，例如 `func (r *Rand) N[I intType](n I) I`；接口里的方法仍然不能带类型参数。本站的练习按 Go 1.24 编写，不使用这个特性。
+
+**什么时候用**
+
+标准库的 `slices`、`maps` 包就是泛型的好例子。业务代码里，当你发现在为 `[]int`、`[]string` 写几乎一样的函数时再用泛型；只是为了“通用”而把所有东西都泛型化，会让代码更难读。需要不同行为时，接口通常比泛型更合适。
+--- compare
+语法对照：尖括号换成方括号，约束写在类型参数后面。
+
+```ts
+function map<T, U>(s: T[], f: (v: T) => U): U[] {
+  return s.map(f);
+}
+
+function contains<T>(s: T[], v: T): boolean {
+  return s.includes(v);
+}
+
+class Stack<T> {
+  private items: T[] = [];
+  push(v: T) { this.items.push(v); }
+}
+```
+
+```go
+func Map[T, U any](s []T, f func(T) U) []U {
+	out := make([]U, 0, len(s))
+	for _, v := range s {
+		out = append(out, f(v))
+	}
+	return out
+}
+
+func Contains[T comparable](s []T, v T) bool {
+	return slices.Contains(s, v)
+}
+
+type Stack[T any] struct{ items []T }
+
+func (s *Stack[T]) Push(v T) { s.items = append(s.items, v) }
+```
+
+约束：TS 用 `extends`；Go 用接口（可以包含类型集合）。
+
+```ts
+function sum<T extends number | bigint>(xs: T[]) { /* ... */ }
+function longest<T extends { length: number }>(a: T, b: T) {
+  return a.length >= b.length ? a : b;
+}
+```
+
+```go
+type Number interface{ ~int | ~int64 | ~float64 }
+
+func Sum[T Number](xs []T) T {
+	var t T
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+```
+
+TS 的泛型在编译后被擦除；Go 的泛型在编译期为不同的类型形状生成代码，运行时没有类型检查的开销。
+--- pitfalls
+- 泛型函数里不能对 `any` 类型的值用 `==`、`+`、`<`，要换成 `comparable`、`cmp.Ordered` 或自定义约束。
+- 返回“空值”时写 `var zero T; return zero`，不能写 `return nil`（T 不一定能是 nil）。
+- 带 `|` 的类型集合接口只能当约束用，不能当普通的变量类型。
+- 1.27 之前方法不能声明新的类型参数，写成 `func (s *Stack[T]) Map[U any](...)` 会编译失败，要改成普通函数 `Map[T, U any](s *Stack[T], ...)`。
+- 类型推导不出来时要显式写：`Zero[int]()`。
+
+=== learn-14-1
+title: 泛型工具函数：Map、Filter、Reduce
+--- desc
+实现三个泛型函数：
+
+```go
+func Map[T, U any](s []T, f func(T) U) []U
+func Filter[T any](s []T, keep func(T) bool) []T
+func Reduce[T, A any](s []T, init A, f func(A, T) A) A
+```
+
+- `Map` 对每个元素调用 `f`，返回结果组成的新切片（长度与 `s` 相同）。
+- `Filter` 返回 `keep` 为 true 的元素组成的新切片。
+- `Reduce` 从 `init` 开始，依次用 `f(acc, v)` 累积，返回最终结果。
+
+它们和 JS 的 `map` / `filter` / `reduce` 行为一致。
+--- solution
+package main
+
+func Map[T, U any](s []T, f func(T) U) []U {
+	// @solution
+	out := make([]U, 0, len(s))
+	for _, v := range s {
+		out = append(out, f(v))
+	}
+	return out
+	// @starter
+	// return nil // TODO
+	// @end
+}
+
+func Filter[T any](s []T, keep func(T) bool) []T {
+	// @solution
+	var out []T
+	for _, v := range s {
+		if keep(v) {
+			out = append(out, v)
+		}
+	}
+	return out
+	// @starter
+	// return s // TODO
+	// @end
+}
+
+func Reduce[T, A any](s []T, init A, f func(A, T) A) A {
+	acc := init
+	// @solution
+	for _, v := range s {
+		acc = f(acc, v)
+	}
+	// @end
+	return acc
+}
+--- test
+package main
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func TestMap(t *testing.T) {
+	got := Map([]int{1, 2, 3}, strconv.Itoa)
+	if !slices.Equal(got, []string{"1", "2", "3"}) {
+		t.Fatalf("Map(ints, Itoa) = %q", got)
+	}
+	lens := Map([]string{"go", "gopher"}, func(s string) int { return len(s) })
+	if !slices.Equal(lens, []int{2, 6}) {
+		t.Fatalf("Map(strings, len) = %v", lens)
+	}
+}
+
+func TestFilter(t *testing.T) {
+	got := Filter([]string{"go", "ts", "gin", "js"}, func(s string) bool { return strings.HasPrefix(s, "g") })
+	if !slices.Equal(got, []string{"go", "gin"}) {
+		t.Fatalf("Filter = %q，期望 [go gin]", got)
+	}
+}
+
+func TestReduce(t *testing.T) {
+	sum := Reduce([]int{1, 2, 3, 4}, 0, func(acc, v int) int { return acc + v })
+	if sum != 10 {
+		t.Fatalf("求和得到 %d，期望 10", sum)
+	}
+	joined := Reduce([]int{1, 2, 3}, "", func(acc string, v int) string { return acc + strconv.Itoa(v) })
+	if joined != "123" {
+		t.Fatalf("拼接得到 %q，期望 \"123\"", joined)
+	}
+	if got := Reduce([]int{}, 7, func(acc, v int) int { return acc + v }); got != 7 {
+		t.Fatalf("空切片应该返回 init，得到 %d", got)
+	}
+}
+--- explain
+**思路**
+
+和第 7 课的 `Filter` 写法一样，只是把具体类型 `int` 换成了类型参数 `T`。
+
+**代码讲解**
+
+1. `[T, U any]`：两个类型参数，约束都是 `any`；我们只对元素做传参和赋值，不需要更强的约束。
+2. `Map([]int{1, 2, 3}, strconv.Itoa)`：编译器从参数推导出 `T=int`、`U=string`，调用时不用写类型。
+3. `Reduce[T, A any]`：累加器的类型 `A` 可以和元素类型不同，比如把 `[]int` 拼成字符串。
+
+**易错点**
+
+- `Map` 里用 `make([]U, len(s))` 再 append，会得到前面一串零值加后面的结果，长度翻倍。要么 `make([]U, 0, len(s))` + append，要么 `make([]U, len(s))` + 按下标赋值。
+
+=== learn-14-2
+title: 泛型约束：求最大值和去重
+--- desc
+1. 实现 `MaxOf[T cmp.Ordered](s []T) (T, bool)`：返回最大元素；空切片返回零值和 `false`。
+2. 实现 `Unique[T comparable](s []T) []T`：去掉重复元素，保留每个元素**第一次出现**的位置顺序。
+
+`cmp.Ordered` 在标准库 `cmp` 包里（Go 1.21+），表示可以用 `<` 比较的类型。
+--- solution
+package main
+
+import "cmp"
+
+func MaxOf[T cmp.Ordered](s []T) (T, bool) {
+	var zero T
+	if len(s) == 0 {
+		return zero, false
+	}
+	// @solution
+	m := s[0]
+	for _, v := range s[1:] {
+		if v > m {
+			m = v
+		}
+	}
+	return m, true
+	// @starter
+	// return s[0], true // TODO
+	// @end
+}
+
+func Unique[T comparable](s []T) []T {
+	// @solution
+	seen := make(map[T]struct{}, len(s))
+	out := make([]T, 0, len(s))
+	for _, v := range s {
+		if _, ok := seen[v]; ok {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	return out
+	// @starter
+	// return s // TODO
+	// @end
+}
+--- test
+package main
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestMaxOf(t *testing.T) {
+	if m, ok := MaxOf([]int{3, 9, 2}); !ok || m != 9 {
+		t.Errorf("MaxOf([3 9 2]) = %v, %v，期望 9, true", m, ok)
+	}
+	if m, ok := MaxOf([]string{"go", "zig", "rust"}); !ok || m != "zig" {
+		t.Errorf("MaxOf(strings) = %q, %v，期望 \"zig\", true", m, ok)
+	}
+	if m, ok := MaxOf([]float64{-1.5, -0.5}); !ok || m != -0.5 {
+		t.Errorf("MaxOf(floats) = %v, %v，期望 -0.5, true", m, ok)
+	}
+	if m, ok := MaxOf([]int{}); ok || m != 0 {
+		t.Errorf("MaxOf([]) = %v, %v，期望 0, false", m, ok)
+	}
+}
+
+func TestUnique(t *testing.T) {
+	if got := Unique([]int{3, 1, 3, 2, 1}); !slices.Equal(got, []int{3, 1, 2}) {
+		t.Errorf("Unique([3 1 3 2 1]) = %v，期望 [3 1 2]", got)
+	}
+	if got := Unique([]string{"a", "a", "b"}); !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("Unique([a a b]) = %q，期望 [a b]", got)
+	}
+}
+--- explain
+**思路**
+
+`MaxOf` 需要 `>`，所以约束用 `cmp.Ordered`；`Unique` 要把元素当 map 的键，约束用 `comparable`。
+
+**代码讲解**
+
+1. `var zero T`：泛型里得到“任意类型的零值”的标准写法。
+2. `for _, v := range s[1:]`：从第二个元素开始比较。
+3. `map[T]struct{}`：用 map 当集合，`struct{}` 不占内存。
+4. 结果切片按遍历顺序 append，所以保留了第一次出现的顺序；直接遍历 map 的话顺序是随机的。
+
+**易错点**
+
+- 约束写成 `any` 时，`v > m` 和 `map[T]` 都会编译失败，编译器会告诉你缺少哪种能力。
+
+**延伸**
+
+标准库其实已经有 `slices.Max`（空切片会 panic）和 `slices.Compact`（只去掉**相邻**的重复），可以对比一下行为差异。

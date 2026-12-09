@@ -1,0 +1,266 @@
+=== learn-12
+title: 错误处理进阶：包装、errors.Is / As
+summary: 用 %w 给错误加上下文、哨兵错误、自定义错误类型，以及在 API 里把错误映射成 HTTP 状态码。
+syntax: error-basic, error-wrap, error-type, panic-recover
+--- body
+第 6 课学了 `(值, error)`。真实项目里还有三个问题：错误发生在哪一层？是哪一种错误？怎么告诉调用方？
+
+**1. 用 %w 包装：加上下文，保留原错误**
+
+```go
+func loadConfig(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("load config %s: %w", path, err)
+	}
+	_ = data
+	return nil
+}
+// 打印出来：load config app.yaml: open app.yaml: no such file or directory
+```
+
+`%w` 和 `%v` 打印效果一样，但 `%w` 会把原错误“包”在里面，后面还能取出来判断。
+
+**2. 哨兵错误 + errors.Is：判断是不是某个特定错误**
+
+```go
+var ErrNotFound = errors.New("not found") // 包级别变量，惯例以 Err 开头
+
+func findUser(id int) (*User, error) {
+	return nil, fmt.Errorf("find user %d: %w", id, ErrNotFound)
+}
+
+_, err := findUser(1)
+if errors.Is(err, ErrNotFound) { // 会沿着包装链一层层往里找
+	// 返回 404
+}
+```
+
+不要用 `err == ErrNotFound`：包装过一层就不相等了。也不要比较 `err.Error()` 的字符串。
+
+**3. 自定义错误类型 + errors.As：需要携带更多信息时**
+
+```go
+type ValidationError struct {
+	Field string
+	Msg   string
+}
+
+func (e *ValidationError) Error() string { return e.Field + ": " + e.Msg }
+
+err := fmt.Errorf("create user: %w", &ValidationError{Field: "email", Msg: "invalid"})
+
+var ve *ValidationError
+if errors.As(err, &ve) { // 找到链上第一个 *ValidationError，赋给 ve
+	fmt.Println(ve.Field) // email
+}
+```
+
+Go 1.26 新增了泛型版本 `errors.AsType[*ValidationError](err)`，直接返回 `(ve, ok)`，不用先声明变量；本站的练习按 Go 1.24 编写，所以仍然用 `errors.As`。
+
+**4. 处理原则**
+
+- 每个错误只处理一次：要么记录日志，要么往上返回，不要两样都做（否则同一个错误打好几遍日志）。
+- 往上返回时用 `%w` 加一句“我在做什么”，最终的错误信息读起来像一条调用链。
+- 在系统边界（HTTP handler）把错误翻译成状态码和对外的消息，内部细节只写日志，不要原样返回给客户端。
+- `errors.Join(err1, err2)`（Go 1.20+）可以把多个错误合成一个，`errors.Is` 对其中任何一个都成立。
+--- compare
+TS 用异常类型区分错误，`instanceof` 判断；Go 用 `errors.Is` / `errors.As` 沿着包装链判断。
+
+```ts
+class NotFoundError extends Error {}
+
+try {
+  await findUser(1);
+} catch (e) {
+  if (e instanceof NotFoundError) {
+    res.status(404);
+  } else {
+    throw new Error("find user failed", { cause: e }); // ES2022 cause
+  }
+}
+```
+
+```go
+var ErrNotFound = errors.New("not found")
+
+u, err := findUser(1)
+if errors.Is(err, ErrNotFound) {
+	w.WriteHeader(http.StatusNotFound)
+} else if err != nil {
+	return fmt.Errorf("find user: %w", err) // %w 相当于 cause
+}
+_ = u
+```
+
+带字段的错误：
+
+```ts
+class ValidationError extends Error {
+  constructor(public field: string, msg: string) { super(msg); }
+}
+if (e instanceof ValidationError) console.log(e.field);
+```
+
+```go
+type ValidationError struct{ Field, Msg string }
+
+func (e *ValidationError) Error() string { return e.Field + ": " + e.Msg }
+
+var ve *ValidationError
+if errors.As(err, &ve) {
+	fmt.Println(ve.Field)
+}
+```
+--- pitfalls
+- 用 `%v` 包装会丢掉原错误，之后 `errors.Is` 就找不到了；需要让调用方判断的就用 `%w`。
+- `errors.As` 的第二个参数要传**指针的地址**：`var ve *ValidationError; errors.As(err, &ve)`，写成 `errors.As(err, ve)` 会 panic。
+- 自定义错误类型的方法用指针接收者时，返回时要返回 `&ValidationError{...}`，判断时也用 `*ValidationError`。
+- 函数返回 `error` 接口时，“没有错误”就写 `return nil`，不要返回一个值为 nil 的 `*ValidationError` 变量（会得到一个非 nil 的接口）。
+- 把内部错误信息（SQL 语句、文件路径）直接返回给 API 客户端是安全隐患。
+
+=== learn-12-1
+title: 把错误映射成 HTTP 状态码
+--- desc
+写一个小的用户仓库和错误映射：
+
+```go
+var ErrNotFound = errors.New("not found")
+
+type ValidationError struct {
+	Field string
+	Msg   string
+}
+
+func (e *ValidationError) Error() string { return e.Field + ": " + e.Msg }
+```
+
+1. `(s *Store) Get(id int) (string, error)`：存在时返回用户名；`id <= 0` 返回 `&ValidationError{Field: "id", Msg: "must be positive"}`；不存在时返回**包装过**的 `ErrNotFound`，信息形如 `user 42: not found`。
+2. `StatusCode(err error) int`：
+   - `nil` → `200`
+   - 链上有 `ErrNotFound` → `404`
+   - 链上有 `*ValidationError` → `400`
+   - 其他 → `500`
+--- solution
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+)
+
+var ErrNotFound = errors.New("not found")
+
+type ValidationError struct {
+	Field string
+	Msg   string
+}
+
+func (e *ValidationError) Error() string { return e.Field + ": " + e.Msg }
+
+type Store struct {
+	users map[int]string
+}
+
+func (s *Store) Get(id int) (string, error) {
+	// @solution
+	if id <= 0 {
+		return "", &ValidationError{Field: "id", Msg: "must be positive"}
+	}
+	name, ok := s.users[id]
+	if !ok {
+		return "", fmt.Errorf("user %d: %w", id, ErrNotFound)
+	}
+	return name, nil
+	// @starter
+	// name, ok := s.users[id]
+	// if !ok {
+	// 	return "", fmt.Errorf("user %d: %v", id, ErrNotFound) // TODO
+	// }
+	// return name, nil
+	// @end
+}
+
+func StatusCode(err error) int {
+	// @solution
+	var ve *ValidationError
+	switch {
+	case err == nil:
+		return http.StatusOK
+	case errors.Is(err, ErrNotFound):
+		return http.StatusNotFound
+	case errors.As(err, &ve):
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
+	// @starter
+	// if err == ErrNotFound { // TODO
+	// 	return http.StatusNotFound
+	// }
+	// return http.StatusOK
+	// @end
+}
+--- test
+package main
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+)
+
+func TestStoreGet(t *testing.T) {
+	s := &Store{users: map[int]string{1: "bo"}}
+	if name, err := s.Get(1); err != nil || name != "bo" {
+		t.Fatalf("Get(1) = %q, %v，期望 \"bo\", nil", name, err)
+	}
+	_, err := s.Get(42)
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Get(42) 的错误应该包装 ErrNotFound，得到 %v", err)
+	}
+	if err.Error() != "user 42: not found" {
+		t.Fatalf("错误信息是 %q，期望 \"user 42: not found\"", err.Error())
+	}
+	_, err = s.Get(-1)
+	var ve *ValidationError
+	if !errors.As(err, &ve) || ve.Field != "id" {
+		t.Fatalf("Get(-1) 应该返回 Field 为 id 的 *ValidationError，得到 %v", err)
+	}
+}
+
+func TestStatusCode(t *testing.T) {
+	cases := []struct {
+		err  error
+		want int
+	}{
+		{nil, 200},
+		{ErrNotFound, 404},
+		{fmt.Errorf("handler: %w", fmt.Errorf("user 1: %w", ErrNotFound)), 404},
+		{&ValidationError{Field: "name", Msg: "required"}, 400},
+		{fmt.Errorf("create: %w", &ValidationError{Field: "email", Msg: "bad"}), 400},
+		{errors.New("db down"), 500},
+		{errors.Join(errors.New("x"), ErrNotFound), 404},
+	}
+	for _, c := range cases {
+		if got := StatusCode(c.err); got != c.want {
+			t.Errorf("StatusCode(%v) = %d，期望 %d", c.err, got, c.want)
+		}
+	}
+}
+--- explain
+**思路**
+
+`Get` 负责产生“带上下文、可判断”的错误；`StatusCode` 在边界上用 `errors.Is` / `errors.As` 判断错误种类。
+
+**代码讲解**
+
+1. `&ValidationError{...}`：`Error()` 是指针接收者，所以返回指针，它才满足 `error` 接口。
+2. `fmt.Errorf("user %d: %w", id, ErrNotFound)`：信息里带上 id，同时保留 `ErrNotFound` 供判断。
+3. `errors.Is(err, ErrNotFound)` 会逐层调用 `Unwrap` 查找，嵌套两层、`errors.Join` 合并的都能找到。
+4. `errors.As(err, &ve)`：找到链上第一个 `*ValidationError` 就返回 true，并把它赋给 `ve`。
+5. `http.StatusOK` 等常量比直接写 200 更易读。
+
+**易错点**
+
+- 起始代码用 `%v` 包装、用 `==` 比较，只要包装过一层就判断不出来了。

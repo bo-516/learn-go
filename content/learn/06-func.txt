@@ -1,0 +1,277 @@
+=== learn-06
+title: 函数、多返回值与 error
+summary: 函数签名的写法、多返回值、把错误当作普通返回值来处理，以及函数是一等值和闭包。
+syntax: multi-return, named-return, func-value, closure, variadic, error-basic
+--- body
+**函数签名**
+
+```go
+func add(a int, b int) int { return a + b }
+func add2(a, b int) int { return a + b } // 相邻同类型参数可以合并
+func divmod(a, b int) (int, int) {       // 多个返回值用括号
+	return a / b, a % b
+}
+
+q, r := divmod(7, 2) // 3 1
+_, r = divmod(9, 4)  // 不要的返回值用 _ 接住
+```
+
+**错误就是一个返回值**
+
+Go 没有 `try/catch`。可能失败的函数把 `error` 作为**最后一个返回值**，调用方立刻检查：
+
+```go
+func parseAge(s string) (int, error) {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, fmt.Errorf("年龄不是数字：%q", s)
+	}
+	if n < 0 || n > 150 {
+		return 0, errors.New("年龄超出范围")
+	}
+	return n, nil // nil 表示没有错误
+}
+
+age, err := parseAge("abc")
+if err != nil {
+	log.Println(err) // 处理错误：返回、记录、或者换个默认值
+	return
+}
+fmt.Println(age)
+```
+
+`if err != nil { return ... }` 会在 Go 代码里反复出现，这是刻意的设计：每个可能失败的地方都看得见。出错时其他返回值一般给零值，调用方不应该再使用它们。
+
+**可变参数**
+
+```go
+func sum(nums ...int) int { // nums 在函数里是 []int
+	total := 0
+	for _, n := range nums {
+		total += n
+	}
+	return total
+}
+sum(1, 2, 3)
+xs := []int{4, 5}
+sum(xs...) // 把切片展开传进去，类似 TS 的 ...xs
+```
+
+**函数是一等值，可以形成闭包**
+
+```go
+double := func(x int) int { return x * 2 } // 匿名函数赋给变量
+apply := func(f func(int) int, v int) int { return f(v) }
+apply(double, 3) // 6
+
+func counter() func() int {
+	n := 0
+	return func() int { n++; return n } // 捕获外层变量 n
+}
+```
+
+Go 没有箭头函数，也没有默认参数和函数重载；需要可选参数时常用结构体参数或“函数选项”模式。
+--- compare
+可能失败的函数：TS 通常抛异常；Go 返回 `(值, error)`。
+
+```ts
+function parseAge(s: string): number {
+  const n = Number(s);
+  if (Number.isNaN(n)) throw new Error(`not a number: ${s}`);
+  return n;
+}
+
+try {
+  const age = parseAge("abc");
+} catch (e) {
+  console.error(e);
+}
+```
+
+```go
+func parseAge(s string) (int, error) {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, fmt.Errorf("not a number: %q", s)
+	}
+	return n, nil
+}
+
+age, err := parseAge("abc")
+if err != nil {
+	log.Println(err)
+}
+```
+
+闭包和高阶函数：语法更啰嗦（类型都要写全），概念完全一样。
+
+```ts
+const makeCounter = () => {
+  let n = 0;
+  return () => ++n;
+};
+const apply = (f: (x: number) => number, v: number) => f(v);
+```
+
+```go
+makeCounter := func() func() int {
+	n := 0
+	return func() int { n++; return n }
+}
+apply := func(f func(int) int, v int) int { return f(v) }
+```
+--- pitfalls
+- 忘记检查 `err`，直接使用返回值，是 Go 新手最常见的 bug；`go vet` 和 `errcheck` 类工具能帮你发现一部分。
+- 错误信息惯例：小写开头、不加句号，因为它常被拼接到别的错误里，例如 `open config: permission denied`。
+- 返回 `nil, err` 时调用方不能再用第一个值；反过来，返回了非 nil 的错误就不要再返回“看起来能用”的值。
+- `panic` 不是 Go 的常规错误处理手段，只用于程序本身的 bug（之前讲过 panic / recover）。
+- 有命名返回值时，裸 `return` 会返回当前的命名变量，函数一长就很难读，尽量少用。
+
+=== learn-06-1
+title: 解析端口号
+--- desc
+实现 `ParsePort(s string) (int, error)`：
+
+- `s` 必须是十进制整数，否则返回错误；
+- 端口必须在 `1`～`65535` 之间，否则返回错误；
+- 成功时返回端口号和 `nil`；失败时第一个返回值是 `0`。
+
+例如 `ParsePort("8080")` 返回 `8080, nil`；`ParsePort("http")`、`ParsePort("0")`、`ParsePort("70000")` 都返回错误。
+--- solution
+package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+func ParsePort(s string) (int, error) {
+	// @solution
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, fmt.Errorf("端口不是数字：%q", s)
+	}
+	if n < 1 || n > 65535 {
+		return 0, fmt.Errorf("端口超出范围：%d", n)
+	}
+	return n, nil
+	// @starter
+	// n, _ := strconv.Atoi(s) // TODO：错误被丢掉了，也没有检查范围
+	// return n, nil
+	// @end
+}
+--- test
+package main
+
+import "testing"
+
+func TestParsePortOK(t *testing.T) {
+	for in, want := range map[string]int{"8080": 8080, "1": 1, "65535": 65535, "443": 443} {
+		got, err := ParsePort(in)
+		if err != nil || got != want {
+			t.Errorf("ParsePort(%q) = %d, %v，期望 %d, nil", in, got, err, want)
+		}
+	}
+}
+
+func TestParsePortError(t *testing.T) {
+	for _, in := range []string{"", "http", "0", "-1", "65536", "70000", "80a"} {
+		got, err := ParsePort(in)
+		if err == nil {
+			t.Errorf("ParsePort(%q) 应该返回错误，得到 %d, nil", in, got)
+		} else if got != 0 {
+			t.Errorf("ParsePort(%q) 出错时第一个返回值应该是 0，得到 %d", in, got)
+		}
+	}
+}
+--- explain
+**思路**
+
+先用 `strconv.Atoi` 转数字，转失败立刻返回；再检查范围；都通过才返回 `n, nil`。
+
+**代码讲解**
+
+1. `n, err := strconv.Atoi(s)`：标准库的函数同样是 `(值, error)` 的形式。
+2. `if err != nil { return 0, ... }`：出错时尽早返回（early return），正常流程不需要嵌套在 else 里。
+3. `fmt.Errorf` 像 `Sprintf` 一样格式化，但返回一个 `error`。
+4. 最后 `return n, nil`：`nil` 表示没有错误。
+
+**易错点**
+
+- 起始代码用 `_` 丢掉了错误，`"http"` 会被当成端口 0 返回且没有任何提示，这类 bug 在线上很难查。
+
+=== learn-06-2
+title: 闭包：计数器与可变参数
+--- desc
+1. 实现 `NewCounter() func() int`：返回一个函数，每调用一次返回值加 1（第一次返回 1）。不同的计数器互不影响。
+2. 实现 `Max(first int, rest ...int) int`：返回所有参数中的最大值。至少要传一个参数，所以第一个参数单独写。
+--- solution
+package main
+
+func NewCounter() func() int {
+	// @solution
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+	// @starter
+	// return func() int { return 0 } // TODO
+	// @end
+}
+
+func Max(first int, rest ...int) int {
+	m := first
+	// @solution
+	for _, v := range rest {
+		if v > m {
+			m = v
+		}
+	}
+	// @end
+	return m
+}
+--- test
+package main
+
+import "testing"
+
+func TestNewCounter(t *testing.T) {
+	a, b := NewCounter(), NewCounter()
+	for i := 1; i <= 3; i++ {
+		if got := a(); got != i {
+			t.Fatalf("计数器 a 第 %d 次调用返回 %d，期望 %d", i, got, i)
+		}
+	}
+	if got := b(); got != 1 {
+		t.Fatalf("计数器 b 第一次调用返回 %d，期望 1（两个计数器应该互不影响）", got)
+	}
+}
+
+func TestMax(t *testing.T) {
+	if got := Max(3); got != 3 {
+		t.Errorf("Max(3) = %d，期望 3", got)
+	}
+	if got := Max(1, 9, 4); got != 9 {
+		t.Errorf("Max(1, 9, 4) = %d，期望 9", got)
+	}
+	nums := []int{-5, -2, -8}
+	if got := Max(-10, nums...); got != -2 {
+		t.Errorf("Max(-10, -5, -2, -8) = %d，期望 -2", got)
+	}
+}
+--- explain
+**思路**
+
+计数器：在外层函数里声明 `n`，返回的匿名函数捕获它；每次调用 `NewCounter` 都会创建新的 `n`。
+
+**代码讲解**
+
+1. 返回类型 `func() int` 本身就是一个函数类型。
+2. 匿名函数引用了外层的 `n`，`n` 会一直活着（逃逸到堆上），这就是闭包。
+3. `rest ...int` 在函数内是 `[]int`；调用时 `Max(-10, nums...)` 把切片展开传入。
+4. Go 1.21 起也有内置的 `max(a, b, ...)`，但它不接受展开的切片。
+
+**易错点**
+
+- 把 `n := 0` 写在返回的匿名函数里面，每次调用都会重置成 0。

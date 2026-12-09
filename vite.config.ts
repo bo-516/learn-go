@@ -12,12 +12,15 @@ function headingFontSubset(): Plugin {
       const bank = read("bank.json");
       const lc = read("leetcode.json");
       const syntax = read("syntax.json");
+      const learn = read("learn.json");
       const headings: string[] = [
         bank.title,
         ...bank.categories.map((c: { name: string }) => c.name),
         "LeetCode 道精选题", // LeetCodePage 的 h1（数字和英文用的是后备字体）
         ...lc.problems.map((p: { category: string }) => p.category),
         "Go 语法手册",
+        "Go 基础入门",
+        ...learn.lessons.map((l: { title: string }) => l.title),
         ...syntax.items.map((s: { group: string }) => s.group),
       ];
       const text = encodeURIComponent([...new Set(headings.join(""))].sort().join(""));

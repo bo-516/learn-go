@@ -1038,3 +1038,98 @@ pre.code code { font-family: var(--font-mono); background: none; padding: 0; fon
 }
 
 .page-loading { max-width: 1240px; margin: 0 auto; padding: 48px 24px; color: var(--muted); font-size: 14px; }
+
+/* ---------- 基础入门 ---------- */
+/* 这一页没有吸顶工具栏，目录和锚点只需要避开页面顶部 */
+.learn-page { --tb-h: 0px; }
+.learn-layout { border-top: 1px solid var(--line-soft); }
+.learn-page .toc-link { grid-template-columns: 26px minmax(0, 1fr) 16px; }
+.learn-page .toc-link.is-done .toc-code { color: var(--ok); }
+.learn-page .toc-count { display: grid; place-items: center; color: var(--ok); }
+.learn-page .toc-count .ic { width: 13px; height: 13px; stroke-width: 2.4; }
+.learn-page .toc-note a { color: var(--accent-ink); text-decoration-color: var(--accent-line); text-underline-offset: 3px; }
+.learn-page main { gap: 0; }
+
+.lesson { display: flex; flex-direction: column; gap: 28px; scroll-margin-top: 16px; }
+.lesson-head { margin-bottom: 0; }
+.lesson-head .cat-desc { max-width: 72ch; }
+.lesson-done-tag {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; vertical-align: middle;
+  font-size: 12.5px; font-weight: 600; color: var(--ok);
+}
+.lesson-done-tag .ic { stroke-width: 2.4; width: 13px; height: 13px; }
+.lesson-body h3, .lesson-body h4 { margin-top: 22px; font-size: 16px; color: var(--ink); }
+.lesson-sec { display: flex; flex-direction: column; gap: 14px; padding-top: 22px; border-top: 1px solid var(--line-soft); }
+.lesson-hint { margin: 0; font-size: 13.5px; line-height: 1.7; color: var(--muted); }
+.lesson-hint code { font-family: var(--font-mono); font-size: .9em; color: var(--ink); background: var(--surface-2); padding: .1em .38em; border-radius: 5px; }
+.lesson-pitfalls .md li::marker { color: var(--warn); }
+
+/* 和 TypeScript 对比：宽屏左右两栏，窄屏上下排列 */
+.cmp { display: flex; flex-direction: column; gap: 10px; }
+.cmp + .cmp { margin-top: 8px; }
+.cmp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cmp-col { margin: 0; min-width: 0; display: flex; flex-direction: column; }
+.cmp-col figcaption {
+  align-self: flex-start;
+  margin-bottom: 6px; padding: 0 9px;
+  font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; letter-spacing: .06em; line-height: 21px;
+  border-radius: 999px;
+}
+.cmp-ts figcaption { color: var(--code-type); background: color-mix(in srgb, var(--code-type) 12%, transparent); }
+.cmp-go figcaption { color: var(--accent-ink); background: var(--accent-soft); }
+.cmp-col pre.code { flex: 1; font-size: 12.5px; }
+.cmp-note { font-size: 14.5px; }
+
+.lesson-foot {
+  margin-top: 8px; padding-top: 22px; border-top: 1px solid var(--line-soft);
+  display: flex; flex-direction: column; gap: 18px;
+}
+.lesson-mark {
+  align-self: flex-start;
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 18px;
+  font-size: 14.5px; font-weight: 600; color: var(--ink-2);
+  background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 999px;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .12s ease;
+}
+.lesson-mark .ic { width: 15px; height: 15px; stroke-width: 2.4; color: var(--faint); }
+@media (hover: hover) { .lesson-mark:hover { border-color: var(--ok); color: var(--ok); } .lesson-mark:hover .ic { color: var(--ok); } }
+.lesson-mark:active { transform: scale(.97); }
+.lesson-mark.is-done { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
+.lesson-mark.is-done .ic { color: var(--ok); }
+.lesson-pager { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pager-link {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding: 12px 16px;
+  background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius);
+  box-shadow: var(--shadow-xs);
+  color: var(--ink); text-decoration: none;
+  transition: border-color .16s ease, box-shadow .2s ease;
+}
+@media (hover: hover) { .pager-link:hover { border-color: var(--accent-line); box-shadow: var(--shadow-sm); } }
+.pager-link small { font-size: 12px; color: var(--muted); }
+.pager-link span { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pager-link.is-next { text-align: right; grid-column: 2; }
+
+@media (max-width: 960px) {
+  .learn-layout { border-top: 0; }
+  .learn-page .toc-link { grid-template-columns: auto auto auto; }
+  .learn-page .toc-count:empty { display: none; }
+  .learn-page { padding-bottom: 56px; }
+}
+@media (max-width: 720px) {
+  .cmp-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .lesson { gap: 22px; }
+  .lesson-pager { grid-template-columns: minmax(0, 1fr); }
+  .pager-link.is-next { grid-column: 1; }
+  .lesson-mark { align-self: stretch; justify-content: center; }
+}
+/* 顶栏有四个页面入口，最窄的手机上收紧间距 */
+@media (max-width: 400px) {
+  .topnav-inner { gap: 8px; }
+  .tabs a { padding: 0 6px; }
+  .tabs a::after { left: 6px; right: 6px; }
+}

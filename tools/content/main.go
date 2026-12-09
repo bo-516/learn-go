@@ -116,9 +116,12 @@ func main() {
 	check(err)
 	lc, err := loadDir(filepath.Join(*contentDir, "leetcode"))
 	check(err)
+	learnItems, err := loadDir(filepath.Join(*contentDir, "learn"))
+	check(err)
+	lessonItems, learnTasks := splitLearn(learnItems)
 
 	seen := map[string]string{}
-	all := append(slices.Clone(bank), lc...)
+	all := append(append(slices.Clone(bank), lc...), learnTasks...)
 	for _, it := range all {
 		where := fmt.Sprintf("%s:%d", it.File, it.Line)
 		if prev, dup := seen[it.ID]; dup {
@@ -172,6 +175,9 @@ func main() {
 		})
 	}
 
+	lessons, more := buildLessons(lessonItems, learnTasks)
+	problems = append(problems, more...)
+
 	// 讲解覆盖
 	explains, more, err := loadOverrides(filepath.Join(*contentDir, "explain"), "explain")
 	check(err)
@@ -198,8 +204,19 @@ func main() {
 	}
 
 	// 语法识别
-	glossary, missing, more := buildSyntax(filepath.Join(*contentDir, "syntax"), bankDoc, tasks, qcode, lcOut)
+	glossary, missing, more := buildSyntax(filepath.Join(*contentDir, "syntax"), bankDoc, tasks, qcode, lcOut, lessons)
 	problems = append(problems, more...)
+	cardIDs := map[string]bool{}
+	for _, e := range glossary {
+		cardIDs[e.ID] = true
+	}
+	for _, l := range lessons {
+		for _, s := range l.Syntax {
+			if !cardIDs[s] {
+				problems = append(problems, fmt.Sprintf("content/learn [%s]: syntax 里的 %s 不是已有的语法卡片", l.ID, s))
+			}
+		}
+	}
 
 	if len(problems) > 0 {
 		for _, p := range problems {
@@ -214,6 +231,7 @@ func main() {
 	check(writeJSON(filepath.Join(*outDir, "bank.json"), bankDoc))
 	check(writeJSON(filepath.Join(*outDir, "tasks.json"), tasks))
 	check(writeJSON(filepath.Join(*outDir, "leetcode.json"), map[string]any{"problems": lcOut}))
+	check(writeJSON(filepath.Join(*outDir, "learn.json"), map[string]any{"lessons": lessons}))
 	// 语法卡片正文（任务里用）和反向引用（语法手册页用）分开，避免任务页多加载一大块数据
 	// 每个练习的标题只写一次，卡片里只存练习 id
 	refs := map[string][2]string{}
@@ -242,8 +260,8 @@ func main() {
 			}
 		}
 	}
-	fmt.Printf("已生成：%d 道面试题（%d 道有深入讲解），%d 个题库任务（%d 个有讲解），%d 道 LeetCode，%d 张语法卡片\n",
-		len(bankDoc.Questions), deep, taskCount, withExplain, len(lcOut), len(glossary))
+	fmt.Printf("已生成：%d 道面试题（%d 道有深入讲解），%d 个题库任务（%d 个有讲解），%d 道 LeetCode，%d 张语法卡片，%d 节入门课（%d 个练习）\n",
+		len(bankDoc.Questions), deep, taskCount, withExplain, len(lcOut), len(glossary), len(lessons), len(learnTasks))
 
 	if *verify {
 		var targets []*item
@@ -355,7 +373,7 @@ func parseFile(path string) ([]*item, error) {
 
 // buildSyntax 识别每个参考答案用到的语法，返回带反向引用的语法卡片列表。
 // missing 是识别出来但还没有卡片的语法（只警告）。
-func buildSyntax(dir string, bankDoc *Bank, tasks map[string][]Task, qcode map[string]string, lc []Problem) (
+func buildSyntax(dir string, bankDoc *Bank, tasks map[string][]Task, qcode map[string]string, lc []Problem, lessons []*Lesson) (
 	glossary []*SyntaxEntry, missing []string, problems []string) {
 	glossary, err := loadSyntax(dir)
 	if err != nil {
@@ -374,6 +392,11 @@ func buildSyntax(dir string, bankDoc *Bank, tasks map[string][]Task, qcode map[s
 	}
 	for _, p := range lc {
 		sources = append(sources, p.Solution)
+	}
+	for _, l := range lessons {
+		for _, t := range l.Tasks {
+			sources = append(sources, t.Solution)
+		}
 	}
 	det, err := newDetector(sources)
 	if err != nil {
@@ -420,6 +443,16 @@ func buildSyntax(dir string, bankDoc *Bank, tasks map[string][]Task, qcode map[s
 			Label: fmt.Sprintf("LeetCode %d · %s", p.No, p.Title),
 			Href:  "#leetcode/" + p.ID,
 		})
+	}
+	for _, l := range lessons {
+		for i := range l.Tasks {
+			t := &l.Tasks[i]
+			t.Syntax = detect(t.ID, t.Solution, UsedRef{
+				ID:    t.ID,
+				Label: fmt.Sprintf("入门第 %d 课 · %s", l.No, t.Title),
+				Href:  "#learn/" + l.ID,
+			})
+		}
 	}
 	for _, s := range sortedKeys(func() map[string]bool {
 		m := map[string]bool{}

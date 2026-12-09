@@ -1,0 +1,263 @@
+=== learn-03
+title: 基本类型与类型转换
+summary: int / float64 / string / bool / byte / rune，以及 Go 为什么从不偷偷帮你转换类型。
+syntax: type-conv, rune, string-bytes, strconv
+--- body
+**常用的基本类型**
+
+| 类型 | 说明 |
+| --- | --- |
+| `int` | 整数，64 位系统上是 64 位，日常计数、下标都用它 |
+| `int64`、`int32`、`uint8` … | 指定位数的整数，和数据库、二进制协议对接时用 |
+| `float64` | 浮点数（`float32` 很少用） |
+| `string` | 不可变的字节序列，通常是 UTF-8 文本 |
+| `bool` | `true` / `false` |
+| `byte` | `uint8` 的别名，表示一个字节 |
+| `rune` | `int32` 的别名，表示一个 Unicode 码点（一个“字符”） |
+
+TS 里所有数字都是 `number`（双精度浮点）；Go 把整数和浮点数分得很清楚，`7 / 2` 是 `3`（整数除法），`7.0 / 2` 才是 `3.5`。
+
+**类型转换必须显式写**
+
+Go 不做隐式转换，哪怕 `int` 和 `int64` 之间也不行：
+
+```go
+a := 10
+b := 2.5
+// c := a * b        // 编译错误：mismatched types int and float64
+c := float64(a) * b  // 25，写法是 T(x)
+n := int(3.9)        // 3，直接截断小数，不是四舍五入
+```
+
+**字符串和数字互转用 strconv，不要用 string(x)**
+
+```go
+s := strconv.Itoa(42)          // "42"
+n, err := strconv.Atoi("123")  // 123, nil；"abc" 会返回错误
+f, err := strconv.ParseFloat("3.14", 64)
+string(65)                     // "A"！把 65 当成码点，不是 "65"
+```
+
+**字符串是字节，不是字符**
+
+```go
+s := "Go语言"
+len(s)                          // 8：字节数（每个汉字在 UTF-8 里占 3 字节）
+utf8.RuneCountInString(s)       // 4：字符数
+s[2]                            // 232：第 3 个字节（byte），不是 "语"
+[]rune(s)[2]                    // '语'
+for i, r := range s { ... }     // range 字符串按 rune 遍历，i 是字节下标
+```
+--- compare
+数字：TS 只有 `number`；Go 区分整数和浮点数，混用必须转换。
+
+```ts
+const a = 10;
+const b = 2.5;
+const c = a * b;        // 25
+const d = 7 / 2;        // 3.5
+const e = Math.trunc(7 / 2); // 3
+```
+
+```go
+a := 10
+b := 2.5
+c := float64(a) * b // 25，必须显式转换
+d := 7 / 2          // 3：两个 int 相除是整数除法
+e := 7.0 / 2        // 3.5
+```
+
+字符串转数字：TS 失败时得到 `NaN`；Go 返回一个 `error`，必须处理。
+
+```ts
+const n = Number("123");  // 123
+const bad = Number("abc"); // NaN，不报错
+const s = String(42);      // "42"
+```
+
+```go
+n, err := strconv.Atoi("123") // 123, nil
+_, err = strconv.Atoi("abc")  // 0, 错误：invalid syntax
+s := strconv.Itoa(42)         // "42"
+```
+
+字符串长度：
+
+```ts
+"Go语言".length;          // 4：UTF-16 码元数（emoji 会算成 2）
+[..."Go语言"].length;     // 4：按码点
+```
+
+```go
+len("Go语言")                       // 8：UTF-8 字节数
+utf8.RuneCountInString("Go语言")    // 4：码点数
+```
+--- pitfalls
+- `string(65)` 得到 `"A"`，不是 `"65"`；数字转字符串用 `strconv.Itoa` 或 `fmt.Sprint`（`go vet` 会对 `string(int)` 报警告）。
+- `len(s)` 是字节数。截取中文字符串用 `s[:3]` 可能切到一个汉字中间，得到乱码；按字符处理先转 `[]rune`。
+- 整数除法会丢掉小数：算平均数要先转 `float64` 再除。
+- 整数溢出不会报错，会回绕：`int8(127) + 1` 是 `-128`。
+- `int(3.9)` 是 `3`，四舍五入要用 `math.Round`。
+
+=== learn-03-1
+title: 求平均数（注意整数除法）
+--- desc
+实现 `Average(nums []int) float64`，返回平均值。
+
+- `Average([]int{1, 2})` 是 `1.5`（不是 `1`）
+- 空切片返回 `0`（不能除以 0）
+
+`[]int` 是整数切片，下一节之后会细讲；现在只需要知道 `len(nums)` 是元素个数，`for _, n := range nums` 可以遍历。
+--- solution
+package main
+
+func Average(nums []int) float64 {
+	// @solution
+	if len(nums) == 0 {
+		return 0
+	}
+	sum := 0
+	for _, n := range nums {
+		sum += n
+	}
+	return float64(sum) / float64(len(nums))
+	// @starter
+	// sum := 0
+	// for _, n := range nums {
+	// 	sum += n
+	// }
+	// return float64(sum / len(nums)) // TODO：结果不对，还可能 panic
+	// @end
+}
+--- test
+package main
+
+import "testing"
+
+func TestAverage(t *testing.T) {
+	cases := []struct {
+		in   []int
+		want float64
+	}{
+		{[]int{1, 2}, 1.5},
+		{[]int{1, 2, 3, 4}, 2.5},
+		{[]int{10}, 10},
+		{[]int{-3, 4}, 0.5},
+		{[]int{}, 0},
+		{nil, 0},
+	}
+	for _, c := range cases {
+		if got := Average(c.in); got != c.want {
+			t.Errorf("Average(%v) = %v，期望 %v", c.in, got, c.want)
+		}
+	}
+}
+--- explain
+**思路**
+
+先判断空切片，再求和，最后**先把两个整数都转成 float64 再相除**。
+
+**代码讲解**
+
+1. `len(nums) == 0`：`nil` 切片的长度也是 0，一个判断同时覆盖了 `nil` 和空切片。
+2. `for _, n := range nums`：`range` 每次给出下标和元素，下标用不上就用 `_` 丢弃。
+3. `float64(sum) / float64(len(nums))`：起始代码里的 `float64(sum / len(nums))` 是先做整数除法再转换，`3 / 2` 已经变成 `1`，再转也回不来。
+
+**易错点**
+
+- 整数除以 0 会 panic（`integer divide by zero`），浮点数除以 0 则得到 `+Inf`。
+
+=== learn-03-2
+title: 字节数与字符数
+--- desc
+实现 `CountChars(s string) (bytes int, chars int)`，分别返回字符串的**字节数**和**字符（rune）数**：
+
+- `CountChars("hello")` 返回 `5, 5`
+- `CountChars("Go语言")` 返回 `8, 4`
+
+再实现 `FirstN(s string, n int) string`，返回前 `n` 个**字符**（不是字节），`n` 超过字符数时返回整个字符串：
+
+- `FirstN("你好世界", 2)` 返回 `"你好"`
+--- solution
+package main
+
+import "unicode/utf8"
+
+func CountChars(s string) (bytes int, chars int) {
+	// @solution
+	return len(s), utf8.RuneCountInString(s)
+	// @starter
+	// return len(s), len(s) // TODO
+	// @end
+}
+
+func FirstN(s string, n int) string {
+	// @solution
+	r := []rune(s)
+	if n >= len(r) {
+		return s
+	}
+	return string(r[:n])
+	// @starter
+	// if n >= len(s) {
+	// 	return s
+	// }
+	// return s[:n] // TODO：按字节截取，中文会被切坏
+	// @end
+}
+--- test
+package main
+
+import "testing"
+
+func TestCountChars(t *testing.T) {
+	cases := []struct {
+		in           string
+		bytes, chars int
+	}{
+		{"hello", 5, 5},
+		{"Go语言", 8, 4},
+		{"", 0, 0},
+		{"😀", 4, 1},
+	}
+	for _, c := range cases {
+		b, r := CountChars(c.in)
+		if b != c.bytes || r != c.chars {
+			t.Errorf("CountChars(%q) = %d, %d，期望 %d, %d", c.in, b, r, c.bytes, c.chars)
+		}
+	}
+}
+
+func TestFirstN(t *testing.T) {
+	cases := []struct {
+		in   string
+		n    int
+		want string
+	}{
+		{"你好世界", 2, "你好"},
+		{"hello", 3, "hel"},
+		{"Go语言", 3, "Go语"},
+		{"短", 10, "短"},
+		{"abc", 0, ""},
+	}
+	for _, c := range cases {
+		if got := FirstN(c.in, c.n); got != c.want {
+			t.Errorf("FirstN(%q, %d) = %q，期望 %q", c.in, c.n, got, c.want)
+		}
+	}
+}
+--- explain
+**思路**
+
+`len` 数的是字节；按字符计数用 `utf8.RuneCountInString`，按字符截取先转成 `[]rune`。
+
+**代码讲解**
+
+1. `(bytes int, chars int)` 是命名返回值，主要起文档作用，这里直接 `return a, b` 即可。
+2. `[]rune(s)` 把字符串解码成码点切片，每个元素是一个字符；`string(r[:n])` 再编码回 UTF-8 字符串。
+3. 判断 `n >= len(r)` 是为了避免切片越界 panic。
+
+**易错点**
+
+- `s[:n]` 是按字节截取：`"你好世界"[:2]` 只截到“你”的前两个字节，打印出来是乱码。
+- `[]rune(s)` 会分配新内存，对很长的字符串反复转换有成本；只需要遍历时用 `for _, r := range s`。

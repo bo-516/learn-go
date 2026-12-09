@@ -1,0 +1,240 @@
+=== learn-05
+title: 流程控制：if、for、switch
+summary: Go 只有一种循环 for，if 可以带初始化语句，switch 默认不会贯穿到下一个分支。
+syntax: if-init, for-classic, for-while, for-ever, range-int, switch-tag, switch-true
+--- body
+**if：条件不加括号，花括号不能省**
+
+```go
+if score >= 60 {
+	fmt.Println("及格")
+} else if score >= 50 {
+	fmt.Println("补考")
+} else {
+	fmt.Println("不及格")
+}
+```
+
+if 还可以先执行一条**初始化语句**，用分号隔开。里面声明的变量只在这个 if / else 里有效，这是 Go 处理错误的经典写法：
+
+```go
+if n, err := strconv.Atoi(s); err != nil {
+	fmt.Println("不是数字：", err)
+} else {
+	fmt.Println("数字是", n)
+}
+```
+
+**for：Go 唯一的循环关键字**
+
+```go
+for i := 0; i < 5; i++ { }       // 1. 经典三段式
+for n < 100 { n *= 2 }           // 2. 只写条件：相当于 while
+for { break }                    // 3. 什么都不写：无限循环，靠 break / return 退出
+for i, v := range []string{"a", "b"} { } // 4. range 遍历切片、map、字符串、channel
+for i := range 5 { }             // 5. Go 1.22+：遍历 0..4
+```
+
+`break` 跳出循环，`continue` 进入下一轮。Go 1.22 起，每一轮循环的 `i`、`v` 都是**新的变量**，在闭包里捕获它们不会再出现“全都是最后一个值”的老问题（需要 go.mod 里 `go 1.22` 以上）。
+
+**switch：默认自动 break**
+
+```go
+switch method {
+case "GET", "HEAD":          // 一个 case 可以列多个值
+	fmt.Println("只读")
+case "POST":
+	fmt.Println("创建")
+default:
+	fmt.Println("其他")
+}
+```
+
+每个 case 执行完就结束，**不会**落到下一个 case，所以不用写 `break`。真需要贯穿时显式写 `fallthrough`（很少用）。
+
+不写比较对象的 `switch` 相当于一串 `if-else if`，条件多的时候更清晰：
+
+```go
+switch {
+case score >= 90:
+	grade = "A"
+case score >= 60:
+	grade = "B"
+default:
+	grade = "C"
+}
+```
+--- compare
+循环：TS 有 `for`、`while`、`do...while`、`for...of`、`for...in`；Go 全部用 `for`。
+
+```ts
+for (let i = 0; i < 3; i++) {}
+while (n < 100) n *= 2;
+for (;;) { break; }
+for (const v of ["a", "b"]) {}
+["a", "b"].forEach((v, i) => {});
+```
+
+```go
+for i := 0; i < 3; i++ {}
+for n < 100 { n *= 2 }
+for { break }
+for _, v := range []string{"a", "b"} {}
+for i, v := range []string{"a", "b"} {} // 没有 forEach，直接 range
+```
+
+switch：TS 忘写 `break` 会贯穿到下一个分支；Go 默认不贯穿。
+
+```ts
+switch (method) {
+  case "GET":
+  case "HEAD":
+    readOnly();
+    break; // 忘了就会继续执行下一个 case
+  default:
+    other();
+}
+```
+
+```go
+switch method {
+case "GET", "HEAD":
+	readOnly() // 执行完自动结束
+default:
+	other()
+}
+```
+
+if 的条件必须是 `bool`：TS 里 `if (str)`、`if (arr.length)` 这类“真值判断”在 Go 里都不能编译。
+
+```ts
+if (name) {}          // 空字符串为假
+if (list.length) {}
+```
+
+```go
+if name != "" {}      // 必须写成明确的布尔表达式
+if len(list) > 0 {}
+```
+--- pitfalls
+- 没有 `while` 和三元运算符 `a ? b : c`，用 `for 条件 {}` 和 if-else 代替。
+- `i++` 是语句不是表达式：`x := i++`、`arr[i++]` 都不能编译，也没有 `++i`。
+- 在 `switch` 或 `select` 里写 `break` 只会跳出 switch，不会跳出外层 for；要跳出循环用带标签的 `break Loop`。
+- `for i, v := range s` 里的 `v` 是元素的**副本**，修改 `v` 不会改到切片里的元素（第 10 课细讲）。
+- if 初始化语句里 `:=` 声明的变量出了 if 就不能用了；后面还要用就先在外面声明。
+
+=== learn-05-1
+title: FizzBuzz
+--- desc
+实现 `FizzBuzz(n int) []string`，返回 1 到 n 每个数对应的字符串：
+
+- 同时是 3 和 5 的倍数：`"FizzBuzz"`
+- 3 的倍数：`"Fizz"`
+- 5 的倍数：`"Buzz"`
+- 其他：数字本身，例如 `"7"`
+
+`FizzBuzz(5)` 返回 `["1" "2" "Fizz" "4" "Buzz"]`。
+
+提示：用 `out = append(out, x)` 往切片末尾追加元素（第 7 课细讲），数字转字符串用 `strconv.Itoa`。
+--- solution
+package main
+
+import "strconv"
+
+func FizzBuzz(n int) []string {
+	out := make([]string, 0, n)
+	// @solution
+	for i := 1; i <= n; i++ {
+		switch {
+		case i%15 == 0:
+			out = append(out, "FizzBuzz")
+		case i%3 == 0:
+			out = append(out, "Fizz")
+		case i%5 == 0:
+			out = append(out, "Buzz")
+		default:
+			out = append(out, strconv.Itoa(i))
+		}
+	}
+	// @end
+	return out
+}
+--- test
+package main
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestFizzBuzz(t *testing.T) {
+	want := []string{"1", "2", "Fizz", "4", "Buzz", "Fizz", "7", "8", "Fizz", "Buzz", "11", "Fizz", "13", "14", "FizzBuzz"}
+	if got := FizzBuzz(15); !slices.Equal(got, want) {
+		t.Fatalf("FizzBuzz(15) = %q\n期望 %q", got, want)
+	}
+	if got := FizzBuzz(0); len(got) != 0 {
+		t.Fatalf("FizzBuzz(0) 应该返回空切片，得到 %q", got)
+	}
+}
+--- explain
+**思路**
+
+三段式 for 从 1 数到 n，用无条件 switch 按“先判断 15 的倍数”的顺序分类。
+
+**代码讲解**
+
+1. `make([]string, 0, n)`：创建长度 0、容量 n 的切片，后面 append 时不需要反复扩容。
+2. `for i := 1; i <= n; i++`：和 TS 的 for 一样，只是没有括号、`i` 用 `:=` 声明。
+3. `switch { case i%15 == 0: ... }`：从上往下找第一个为 true 的 case，执行完自动结束，不需要 break。
+4. `strconv.Itoa(i)` 把 int 转成十进制字符串；写成 `string(i)` 会得到码点对应的字符。
+
+**易错点**
+
+- 把 `i%3 == 0` 放在最前面，15 就会输出 `Fizz`：分支顺序很重要。
+
+=== learn-05-2
+title: 用 for 当 while：数字反转
+--- desc
+实现 `Reverse(n int) int`，把一个非负整数的数字顺序反转：`Reverse(1230)` 返回 `321`，`Reverse(0)` 返回 `0`。
+
+要求用“只写条件”的 for 循环（相当于 while），每次用 `n % 10` 取最后一位、`n /= 10` 去掉最后一位。
+--- solution
+package main
+
+func Reverse(n int) int {
+	r := 0
+	// @solution
+	for n > 0 {
+		r = r*10 + n%10
+		n /= 10
+	}
+	// @end
+	return r
+}
+--- test
+package main
+
+import "testing"
+
+func TestReverse(t *testing.T) {
+	cases := map[int]int{0: 0, 7: 7, 1230: 321, 12345: 54321, 100: 1, 908: 809}
+	for in, want := range cases {
+		if got := Reverse(in); got != want {
+			t.Errorf("Reverse(%d) = %d，期望 %d", in, got, want)
+		}
+	}
+}
+--- explain
+**思路**
+
+不断取出最后一位拼到结果末尾，直到 n 变成 0。
+
+**代码讲解**
+
+1. `for n > 0 { ... }`：只有条件的 for 就是 while 循环。
+2. `n%10` 取个位，`n /= 10` 是整数除法，正好去掉个位。
+3. `n` 是参数的副本，在函数里修改不会影响调用方。
+
+**易错点**
+
+- 用浮点数做除法会得到小数，这里必须是整数除法。
